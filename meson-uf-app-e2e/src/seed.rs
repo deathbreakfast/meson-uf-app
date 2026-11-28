@@ -11,7 +11,7 @@ use spectra::spectra_core::{EventStorageBackend, SharedEventBackend, SharedMetri
 use spectra::{MemEventsBackend, MemMetricsBackend, SpectraRouter};
 use valence::{Model, RecordId};
 
-use crate::e2e_valence::{e2e_fixtures, e2e_system_valence};
+use crate::e2e_valence::{e2e_fixtures, e2e_system_valence, seed_fresh_files};
 use crate::gate_demos::{write_e2e_auth_kind, E2eAuthKind};
 
 #[derive(Debug, Deserialize)]
@@ -22,6 +22,9 @@ pub struct SeedRequest {
     /// Replaces the `meson_storage_daily` rows and the cost settings when set.
     #[serde(default)]
     pub storage: Option<StorageSeed>,
+    /// New deletable rows to create for this spec: `plain` | `quarantined` | `keep`.
+    #[serde(default)]
+    pub fresh: Vec<String>,
 }
 
 fn default_auth() -> String {
@@ -188,6 +191,11 @@ pub async fn seed_data(
     }
 
     let fixtures = e2e_fixtures();
+    let fresh: serde_json::Map<String, serde_json::Value> = seed_fresh_files(&body.fresh)
+        .await
+        .into_iter()
+        .map(|(kind, id)| (kind, serde_json::Value::String(id)))
+        .collect();
 
     Ok(Json(serde_json::json!({
         "ok": true,
@@ -196,6 +204,12 @@ pub async fn seed_data(
             "owner_image_file_id": fixtures.owner_image_file_id,
             "owner_text_file_id": fixtures.owner_text_file_id,
             "peer_file_id": fixtures.peer_file_id,
-        }
+            "owner_scanning_file_id": fixtures.owner_scanning_file_id,
+            "owner_slow_scan_file_id": fixtures.owner_slow_scan_file_id,
+            "owner_quarantined_file_id": fixtures.owner_quarantined_file_id,
+            "owner_big_file_id": fixtures.owner_big_file_id,
+            "owner_pdf_file_id": fixtures.owner_pdf_file_id,
+        },
+        "fresh": fresh,
     })))
 }
