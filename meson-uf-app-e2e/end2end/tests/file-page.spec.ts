@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures";
-import { expectNoHorizontalOverflow, seedAuth, waitForHydrated } from "./fixtures";
+import { expectNoHorizontalOverflow, promoteFile, seedAuth, waitForHydrated } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 async function openFile(page: Page, id: string) {
@@ -50,6 +50,31 @@ test.describe("pw-meson-file-page", () => {
     await expect(detail.getByTestId("meson-file-download")).toBeDisabled();
     await expect(detail.getByTestId("meson-file-delete")).toBeEnabled();
     await expect(detail.getByTestId("meson-img")).toHaveCount(0);
+  });
+
+  test("pw-meson-file-page-scan-clean-live-happy", async ({ page }) => {
+    const seeded = await seedAuth(page, "owner", ["scanning"]);
+    const id = seeded.fresh.scanning!;
+    const detail = await openFile(page, id);
+    const url = page.url();
+    await expect(detail.getByTestId("meson-file-scan-badge")).toHaveText("Scanning");
+    await expect(detail.getByTestId("meson-file-download")).toBeDisabled();
+    // A reload would drop this; the live refresh must not.
+    await page.evaluate(() => {
+      (window as unknown as { __noReload: boolean }).__noReload = true;
+    });
+
+    await promoteFile(page, id);
+
+    await expect(detail.getByTestId("meson-file-scan-badge")).toHaveText("Clean");
+    await expect(detail.getByTestId("meson-preview-scanning")).toHaveCount(0);
+    await expect(detail.getByTestId("meson-file-scanning")).toHaveCount(0);
+    await expect(detail.getByTestId("meson-file-download")).toBeEnabled();
+    await expect(detail.getByTestId("meson-detail-scan")).toContainText("Clean");
+    expect(page.url()).toBe(url);
+    expect(
+      await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload),
+    ).toBe(true);
   });
 
   test("pw-meson-file-page-slow-scan-sad", async ({ page }) => {

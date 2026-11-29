@@ -45,11 +45,17 @@ tests and by `unified-field-embedded/end2end`'s `meson-virus-scan.spec.ts`.
 Response includes the seeded fixture ids:
 `{ "ok": true, "auth": "...", "fixtures": { "owner_image_file_id": "...", "owner_text_file_id": "...", "peer_file_id": "..." } }`.
 
+The host also mounts Photon at `/ws/meson-files`, so open pages refresh live.
+`POST /api/test/promote-file` with `{ "id": "..." }` finishes a scanning
+file's virus scan as Clean and publishes `meson.file.updated`. Ask `seed-data`
+for `"fresh": ["scanning"]` to get a row of your own to promote.
+
 ## Scenarios
 
 - `pw-meson-my-files-populated-happy`
 - `meson-preview-image-happy`
 - `meson-preview-text-happy`
 - `meson-preview-forbidden-sad`
+- `pw-meson-file-page-scan-clean-live-happy`
 - `pw-meson-unauth-gated-sad`
 - `pw-meson-my-files-error-sad`

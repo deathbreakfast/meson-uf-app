@@ -14,8 +14,10 @@ use leptos::prelude::provide_context;
 use leptos_axum::{generate_route_list, LeptosRoutes};
 use meson_uf_app_e2e::seed::seed_data;
 use meson_uf_app_e2e::{
-    e2e_higgs_config, e2e_router, init_e2e_valence, inject_e2e_session_snapshot, shell, App,
+    build_photon, e2e_higgs_config, e2e_router, init_e2e_valence, inject_e2e_session_snapshot,
+    shell, App, AppState, E2ePhotonAuth,
 };
+use photon_axum::ws_router;
 use tower_http::services::ServeDir;
 use tower_sessions::{MemoryStore, SessionManagerLayer};
 
@@ -29,6 +31,7 @@ async fn main() -> anyhow::Result<()> {
 
 async fn serve() -> anyhow::Result<()> {
     init_e2e_valence().await;
+    let photon = build_photon()?;
     meson_uf_app_e2e::seed::init_e2e_storage().await;
 
     let conf = get_configuration(None).expect("leptos config");
@@ -58,31 +61,40 @@ async fn serve() -> anyhow::Result<()> {
             ));
         }
     };
-    let leptos_options_state = leptos_options.clone();
+    let app_state = AppState {
+        leptos_options: leptos_options.clone(),
+        photon,
+    };
     let db_router = e2e_router();
 
     let app = Router::new()
         .route("/health", get(|| async { axum::http::StatusCode::OK }))
         .route("/api/test/seed-data", post(seed_data))
         .route(
+            "/api/test/promote-file",
+            post(meson_uf_app_e2e::promote_route::promote_file),
+        )
+        .route(
             "/api/files/{id}",
             get(meson_uf_app_e2e::file_route::get_file),
         )
         .nest_service("/pkg", ServeDir::new(pkg_dir))
         .nest_service("/fonts", ServeDir::new(fonts_dir))
-        .leptos_routes_with_context(&leptos_options, routes, route_context.clone(), move || {
+        .leptos_routes_with_context(&app_state, routes, route_context.clone(), move || {
             shell(leptos_options_for_routes.clone())
         })
-        .fallback(leptos_axum::file_and_error_handler_with_context(
-            route_context,
-            shell,
-        ))
+        .fallback(leptos_axum::file_and_error_handler_with_context::<
+            AppState,
+            _,
+        >(route_context, shell));
+
+    let app = ws_router::<AppState, E2ePhotonAuth>(app)
         .layer(from_fn(inject_e2e_session_snapshot))
         .layer(Extension(db_router))
         .layer(session_layer)
-        .with_state(leptos_options_state);
+        .with_state(app_state);
 
-    log::info!("meson-uf-app-e2e listening on http://{addr}");
+    log::info!("meson-uf-app-e2e listening on http://{addr} (Photon /ws/meson-files mounted)");
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app.into_make_service()).await?;
     Ok(())
