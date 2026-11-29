@@ -151,6 +151,23 @@ pub fn cost_stat(view: &StorageView) -> Option<String> {
     })
 }
 
+/// The one-line summary above My Files: `18.4 GB used · about $1.27 a month`.
+/// Without a price it is just `18.4 GB used`. Files with no recorded size
+/// make the total a floor, so the size reads `18.4 GB or more`.
+#[must_use]
+pub fn storage_summary(view: &StorageView) -> String {
+    let size = format_bytes(view.totals.bytes);
+    let size = if view.missing_size_files > 0 {
+        format!("{size} or more")
+    } else {
+        size
+    };
+    match cost_stat(view) {
+        Some(cost) => format!("{size} used · about {cost} a month"),
+        None => format!("{size} used"),
+    }
+}
+
 /// Bytes added over the charted days (last point minus first), when there
 /// are at least two points.
 #[must_use]
@@ -556,5 +573,32 @@ mod tests {
         assert_eq!(cost_stat(&view).as_deref(), Some("$0.42"));
         view.price = PriceSource::Unset;
         assert_eq!(cost_stat(&view), None);
+    }
+
+    #[test]
+    fn storage_summary_variants() {
+        let mut view = unavailable(
+            PriceSource::Set {
+                per_gb_month: 0.023,
+                currency: "USD".into(),
+            },
+            HistoryState::NoneYet,
+        );
+        view.copies = CopiesSource::Reported(3);
+        view.totals.bytes = 18_400_000_000;
+        view.totals.cost_per_month = Some(1.27);
+        assert_eq!(storage_summary(&view), "18.4 GB used · about $1.27 a month");
+        view.copies = CopiesSource::Assumed;
+        assert_eq!(
+            storage_summary(&view),
+            "18.4 GB used · about $1.27 or more a month"
+        );
+        view.missing_size_files = 2;
+        assert_eq!(
+            storage_summary(&view),
+            "18.4 GB or more used · about $1.27 or more a month"
+        );
+        view.price = PriceSource::Unset;
+        assert_eq!(storage_summary(&view), "18.4 GB or more used");
     }
 }

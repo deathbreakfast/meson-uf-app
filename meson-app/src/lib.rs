@@ -109,7 +109,9 @@ pub mod status;
 pub mod storage;
 
 pub use layout::MesonLayout;
-pub use pages::{FileDetailPage, MyFilesPage, MyFilesTable, PreviewPane, StoragePage};
+pub use pages::{
+    FileDetailPage, MyFilesPage, MyFilesTable, PreviewPane, StoragePage, StorageSummaryLine,
+};
 
 use lazy_routes::{FileDetailRoute, MesonLayoutRouteView, MyFilesIndexRoute, StorageRoute};
 
