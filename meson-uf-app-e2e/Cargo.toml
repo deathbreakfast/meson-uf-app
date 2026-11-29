@@ -30,6 +30,8 @@ leptos_router = { workspace = true }
 log = { workspace = true, optional = true }
 meson = { workspace = true, optional = true }
 meson-app = { path = "../meson-app", default-features = false }
+photon = { workspace = true, optional = true }
+photon-axum = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 simple_logger = { version = "5", optional = true }
@@ -78,6 +80,11 @@ ssr = [
     "dep:higgs-identity",
     "dep:valence",
     "dep:meson",
+    "meson/photon",
+    "dep:photon",
+    "photon/runtime",
+    "dep:photon-axum",
+    "photon-axum/runtime",
     "dep:spectra",
     "dep:gauge",
 ]

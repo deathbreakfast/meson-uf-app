@@ -119,6 +119,7 @@ lepton-shell = { git = "https://github.com/unified-field-dev/lepton-uf-app", bra
 lepton-auth = { git = "https://github.com/unified-field-dev/lepton", branch = "main", default-features = false }
 lepton-auth-ui = { git = "https://github.com/unified-field-dev/lepton", branch = "main", default-features = false }
 totp-rs = { version = "5.7", default-features = false }
+photon = { package = "uf-photon", git = "https://github.com/unified-field-dev/photon", branch = "main", default-features = false }
 photon-leptos = { git = "https://github.com/unified-field-dev/photon-leptos", branch = "main", default-features = false }
 photon-axum = { git = "https://github.com/unified-field-dev/photon-leptos", branch = "main", default-features = false }
 

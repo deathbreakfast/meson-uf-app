@@ -19,8 +19,8 @@ export type SeedFixtures = {
   owner_pdf_file_id: string;
 };
 
-/** New deletable rows a spec can ask for (`keep` is refused by its app). */
-export type FreshKind = "plain" | "quarantined" | "keep";
+/** New deletable rows a spec can ask for (`keep` is refused by its app; `scanning` is finished by `promoteFile`). */
+export type FreshKind = "plain" | "quarantined" | "keep" | "scanning";
 
 export async function seedAuth(
   page: Page,
@@ -161,3 +161,9 @@ export async function expectNoHorizontalOverflow(page: Page) {
 
 export const test = base;
 export { expect };
+
+/** Finish a scanning file's virus scan as Clean; the page learns over Photon. */
+export async function promoteFile(page: Page, id: string) {
+  const res = await page.request.post("/api/test/promote-file", { data: { id } });
+  expect(res.status()).toBe(204);
+}

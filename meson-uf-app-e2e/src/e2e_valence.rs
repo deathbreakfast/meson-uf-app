@@ -181,7 +181,8 @@ async fn seed_owned_file(valence: &Valence, spec: SeedSpec<'_>) -> String {
 
 /// New deletable rows for one spec, so delete specs never share rows.
 ///
-/// `plain` is a clean text file, `quarantined` a flagged image, and `keep` a
+/// `scanning` is a file still being scanned, which `/api/test/promote-file`
+/// finishes. `plain` is a clean text file, `quarantined` a flagged image, and `keep` a
 /// clean image its app refuses to delete. Unknown kinds are skipped.
 pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -211,6 +212,18 @@ pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
                     E2E_PNG_BYTES,
                 )
             },
+            "scanning" => SeedSpec {
+                status: FileFileStatus::PendingVirusScan,
+                uploaded_at: Utc::now() - Duration::minutes(1),
+                ..SeedSpec::available(
+                    &id,
+                    owner_rid(),
+                    "live-scan.jpg",
+                    "image/jpeg",
+                    &path,
+                    E2E_PNG_BYTES,
+                )
+            },
             "keep" => SeedSpec::available(
                 &id,
                 owner_rid(),
@@ -221,7 +234,13 @@ pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
             ),
             _ => continue,
         };
-        let created = seed_owned_file(&system, spec).await;
+        // `scanning` lives in `e2e_meson_file`, the table the scan adapter
+        // (and the promote endpoint) commits to; the rest are deletable.
+        let created = if kind == "scanning" {
+            seed_file(&system, spec).await
+        } else {
+            seed_owned_file(&system, spec).await
+        };
         out.push((kind.clone(), created));
     }
     out
