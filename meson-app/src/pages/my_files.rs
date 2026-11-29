@@ -9,7 +9,9 @@ use uf_product::primitives::{
 };
 
 use crate::components::{ErrorBar, FileStatusBadge, KeepsDialog};
-use crate::server::{list_my_files, subscribe_list_my_files, MyFileRow};
+use crate::pages::storage::format::{storage_summary, with_live_sizes};
+use crate::server::{get_my_storage, list_my_files, subscribe_list_my_files, MyFileRow};
+use crate::storage::view::StorageView;
 
 /// My Files list across all File-trait tables for the signed-in user.
 #[component]
@@ -20,12 +22,23 @@ pub fn MyFilesPage() -> impl IntoView {
         |_| async move { list_my_files().await },
     );
 
+    let storage_res = Resource::new(|| (), |()| get_my_storage());
+
     view! {
         <ContentContainer data_testid="meson-my-files">
             <Flex vertical=true gap=SpacingSize::Size240.flex_gap()>
                 <Title3>"My Files"</Title3>
                 <Body1>"Files you uploaded across apps that use the File trait."</Body1>
                 <div><KeepsDialog /></div>
+
+                <Transition fallback=|| ()>
+                    {move || {
+                        // A storage failure only hides the line; the list below has its own error bar.
+                        let view = storage_res.get()?.ok()?;
+                        let files = files_res.get().and_then(Result::ok).unwrap_or_default();
+                        Some(view! { <StorageSummaryLine view=with_live_sizes(view, &files) /> })
+                    }}
+                </Transition>
 
                 <Suspense fallback=move || view! { <Card><CardContent>"Loading…"</CardContent></Card> }>
                     {move || match files_res.get() {
@@ -61,6 +74,19 @@ pub fn MyFilesPage() -> impl IntoView {
                 </Suspense>
             </Flex>
         </ContentContainer>
+    }
+}
+
+/// "18.4 GB used · about $1.27 a month" with a link to the Storage page.
+#[component]
+pub fn StorageSummaryLine(view: StorageView) -> impl IntoView {
+    view! {
+        <div data-testid="my-files-storage-summary">
+            <Flex gap=SpacingSize::Size120.flex_gap()>
+                <Body1>{storage_summary(&view)}</Body1>
+                <Link href="/meson/storage">"See storage"</Link>
+            </Flex>
+        </div>
     }
 }
 

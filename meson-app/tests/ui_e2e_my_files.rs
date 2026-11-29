@@ -9,7 +9,11 @@ use common::ui_render::render_html;
 use leptos::prelude::*;
 use meson_app::components::ErrorBar;
 use meson_app::server::MyFileRow;
+use meson_app::storage::view::{
+    CopiesSource, HistoryState, PriceSource, SizeSource, StorageView, Totals,
+};
 use meson_app::MyFilesTable;
+use meson_app::StorageSummaryLine;
 use uf_product::components::{
     Body1, Caption1, Card, CardContent, ContentContainer, EmptyState, SpacingSize, Title3,
 };
@@ -158,4 +162,32 @@ fn e2e_l03c_my_files_denied_state_sad() {
     });
     assert!(html.contains("meson-files-read-denied"), "{html}");
     assert!(html.contains("Ask a site owner"), "{html}");
+}
+
+/// Summary line: size, cost and the link to the Storage page.
+#[test]
+fn e2e_l03_my_files_storage_summary_happy() {
+    let storage = StorageView {
+        size: SizeSource::Unavailable,
+        copies: CopiesSource::Reported(3),
+        copies_reported: Some(3),
+        price: PriceSource::Set {
+            per_gb_month: 0.023,
+            currency: "USD".into(),
+        },
+        history: HistoryState::NoneYet,
+        missing_size_files: 0,
+        totals: Totals {
+            files: 3,
+            bytes: 18_400_000_000,
+            bytes_with_copies: 55_200_000_000,
+            cost_per_month: Some(1.27),
+        },
+        by_app: vec![],
+    };
+    let html = render_html(move || view! { <StorageSummaryLine view=storage /> }.into_any());
+    assert!(html.contains("my-files-storage-summary"), "{html}");
+    assert!(html.contains("18.4 GB used"), "{html}");
+    assert!(html.contains("$1.27"), "{html}");
+    assert!(html.contains("href=\"/meson/storage\""), "{html}");
 }

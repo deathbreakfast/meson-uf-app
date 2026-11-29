@@ -110,6 +110,17 @@ test.describe("pw-storage", () => {
     await expect(page.getByRole("tab", { name: "Everyone" })).toHaveCount(0);
   });
 
+  test("my-files-storage-summary-links-to-storage-happy", async ({ page }) => {
+    await seedStorage(page, "owner", [run("new", 2, { ownerBytes: 18.4 * GB })], PRICE);
+    await page.goto("/meson");
+    await waitForHydrated(page);
+    const summary = page.getByTestId("my-files-storage-summary");
+    await expect(summary).toContainText("18.4 GB used · about $1.27 a month");
+    await summary.getByRole("link", { name: "See storage" }).click();
+    await expect(page).toHaveURL(/\/meson\/storage$/);
+    await expect(page.getByTestId("meson-storage")).toBeVisible();
+  });
+
   test("storage-no-partitions-live-estimate-sad", async ({ page }) => {
     await seedStorage(page, "owner", [], null);
     await openStorage(page);
