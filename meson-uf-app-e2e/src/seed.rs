@@ -22,7 +22,8 @@ pub struct SeedRequest {
     /// Replaces the `meson_storage_daily` rows and the cost settings when set.
     #[serde(default)]
     pub storage: Option<StorageSeed>,
-    /// New deletable rows to create for this spec: `plain` | `quarantined` | `keep`.
+    /// New deletable rows to create for this spec: `plain` | `quarantined` | `keep` |
+    /// `scanning` | `big` | `big-keep`.
     #[serde(default)]
     pub fresh: Vec<String>,
 }

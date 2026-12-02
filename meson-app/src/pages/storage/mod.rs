@@ -305,7 +305,7 @@ fn your_storage_view(view: StorageView, files: &[MyFileRow], actions: PageAction
                 <MainColumn slot>
                     <HistoryCard history=history change=change on_retry=actions.refresh />
                     <ByAppCard rows=by_app show_cost=show_cost />
-                    <BiggestFilesCard biggest=biggest quarantined=quarantined />
+                    <BiggestFilesCard biggest=biggest quarantined=quarantined on_deleted=actions.refresh />
                 </MainColumn>
                 <SideColumn slot>
                     <HowCard view=view actions=actions site=false />

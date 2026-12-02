@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, waitForHydrated } from "./fixtures";
+import { expectNoHorizontalOverflow, waitForHydrated, type FreshKind } from "./fixtures";
 
 const GB = 1_000_000_000;
 
@@ -62,11 +62,22 @@ async function seedStorage(
   auth: "owner" | "site_owner",
   partitions: Partition[],
   settings: Settings,
-) {
+  fresh: FreshKind[] = [],
+): Promise<Partial<Record<FreshKind, string>>> {
   const res = await page.request.post("/api/test/seed-data", {
-    data: { auth, storage: { partitions, settings } },
+    data: { auth, storage: { partitions, settings }, fresh },
   });
   expect(res.ok()).toBeTruthy();
+  return (await res.json()).fresh;
+}
+
+/** The Biggest files row that links to file `id`. */
+function biggestRow(page: Page, id: string) {
+  const href = `/meson/files/${id.replace(":", "%3A")}`;
+  return page
+    .getByTestId("storage-biggest-files")
+    .getByRole("row")
+    .filter({ has: page.locator(`a[href="${href}"]`) });
 }
 
 async function openStorage(page: Page, query = "") {
@@ -119,6 +130,48 @@ test.describe("pw-storage", () => {
     await summary.getByRole("link", { name: "See storage" }).click();
     await expect(page).toHaveURL(/\/meson\/storage$/);
     await expect(page.getByTestId("meson-storage")).toBeVisible();
+  });
+
+  test("storage-biggest-delete-happy", async ({ page }) => {
+    const fresh = await seedStorage(
+      page,
+      "owner",
+      [run("r1", 3, { ownerBytes: 18.4 * GB })],
+      PRICE,
+      ["big"],
+    );
+    await openStorage(page);
+
+    const row = biggestRow(page, fresh.big!);
+    await expect(row).toContainText("big-delete-me.txt");
+    await row.getByTestId("storage-biggest-delete").click();
+    const dialog = page.getByTestId("meson-delete-dialog");
+    await expect(dialog).toContainText("can't be undone");
+    await page.getByTestId("meson-delete-confirm").click();
+    await expect(dialog).toBeHidden();
+    // The page refreshes in place, without the row.
+    await expect(row).toHaveCount(0);
+    await expect(page.getByTestId("storage-biggest-files")).toBeVisible();
+  });
+
+  test("storage-biggest-delete-refused-sad", async ({ page }) => {
+    const fresh = await seedStorage(
+      page,
+      "owner",
+      [run("r1", 3, { ownerBytes: 18.4 * GB })],
+      PRICE,
+      ["big-keep"],
+    );
+    await openStorage(page);
+
+    const row = biggestRow(page, fresh["big-keep"]!);
+    await row.getByTestId("storage-biggest-delete").click();
+    await page.getByTestId("meson-delete-confirm").click();
+    const refused = page.getByTestId("meson-delete-refused");
+    await expect(refused).toContainText("Nothing was deleted.");
+    await page.getByTestId("meson-delete-cancel").click();
+    await expect(page.getByTestId("meson-delete-dialog")).toBeHidden();
+    await expect(row).toContainText("keep-big-archive.png");
   });
 
   test("storage-no-partitions-live-estimate-sad", async ({ page }) => {
