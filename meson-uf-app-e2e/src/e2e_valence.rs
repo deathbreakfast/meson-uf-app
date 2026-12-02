@@ -50,6 +50,11 @@ pub struct FixtureIds {
 /// Size the "too big to preview" fixture claims (6 MB, over the 5 MB preview cap).
 const BIG_FILE_SIZE: i64 = 6_291_456;
 
+/// Size the fresh `big` and `big-keep` rows claim (64 MB plus their sequence
+/// number), so the newest one tops the Storage page's Biggest files even after
+/// earlier `big-keep` rows were left behind.
+const BIGGEST_FILE_SIZE: i64 = 67_108_864;
+
 static E2E_STATE: OnceLock<Arc<E2eState>> = OnceLock::new();
 
 struct HiggsFactory(RouterValenceFactory);
@@ -183,7 +188,9 @@ async fn seed_owned_file(valence: &Valence, spec: SeedSpec<'_>) -> String {
 ///
 /// `scanning` is a file still being scanned, which `/api/test/promote-file`
 /// finishes. `plain` is a clean text file, `quarantined` a flagged image, and `keep` a
-/// clean image its app refuses to delete. Unknown kinds are skipped.
+/// clean image its app refuses to delete. `big` and `big-keep` are the same as
+/// `plain` and `keep` but claim about [`BIGGEST_FILE_SIZE`], for the Storage page's
+/// Biggest files. Unknown kinds are skipped.
 pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let system = e2e_system_valence();
@@ -192,6 +199,7 @@ pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let id = format!("fresh-{kind}-{n}");
         let path = format!("{id}.bin");
+        let biggest = BIGGEST_FILE_SIZE + i64::try_from(n).unwrap_or(0);
         let spec = match kind.as_str() {
             "plain" => SeedSpec::available(
                 &id,
@@ -232,6 +240,28 @@ pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
                 &path,
                 E2E_PNG_BYTES,
             ),
+            "big" => SeedSpec {
+                size_bytes: Some(biggest),
+                ..SeedSpec::available(
+                    &id,
+                    owner_rid(),
+                    "big-delete-me.txt",
+                    "text/plain",
+                    &path,
+                    E2E_TEXT_BYTES,
+                )
+            },
+            "big-keep" => SeedSpec {
+                size_bytes: Some(biggest),
+                ..SeedSpec::available(
+                    &id,
+                    owner_rid(),
+                    "keep-big-archive.png",
+                    "image/png",
+                    &path,
+                    E2E_PNG_BYTES,
+                )
+            },
             _ => continue,
         };
         // `scanning` lives in `e2e_meson_file`, the table the scan adapter

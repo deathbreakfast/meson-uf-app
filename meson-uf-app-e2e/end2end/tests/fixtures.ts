@@ -19,8 +19,8 @@ export type SeedFixtures = {
   owner_pdf_file_id: string;
 };
 
-/** New deletable rows a spec can ask for (`keep` is refused by its app; `scanning` is finished by `promoteFile`). */
-export type FreshKind = "plain" | "quarantined" | "keep" | "scanning";
+/** New deletable rows a spec can ask for (`keep` is refused by its app; `scanning` is finished by `promoteFile`; `big` and `big-keep` claim 64 MB). */
+export type FreshKind = "plain" | "quarantined" | "keep" | "scanning" | "big" | "big-keep";
 
 export async function seedAuth(
   page: Page,

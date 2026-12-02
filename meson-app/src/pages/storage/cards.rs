@@ -17,6 +17,7 @@ use super::format::{
     worked_out,
 };
 use super::PageActions;
+use crate::components::{DeleteDialog, DeleteTarget};
 use crate::server::MyFileRow;
 use crate::storage::view::{AppRow, CopiesSource, HistoryState, SizeSource, StorageView};
 
@@ -295,12 +296,18 @@ fn ByAppTable(rows: Vec<AppRow>, show_cost: bool) -> impl IntoView {
 }
 
 /// The member's biggest files and any quarantined ones still taking space.
+///
+/// Each row has Delete, which goes through [`DeleteDialog`] (so the app that
+/// stored the file can refuse); `on_deleted` runs once a file is gone.
 #[component]
 pub(super) fn BiggestFilesCard(
     biggest: Vec<MyFileRow>,
     quarantined: Vec<MyFileRow>,
+    on_deleted: Callback<()>,
 ) -> impl IntoView {
     let warning = quarantined_warning(&quarantined);
+    let delete_open = RwSignal::new(false);
+    let pending = RwSignal::new(None::<DeleteTarget>);
     view! {
         <Card>
             <CardHeader>
@@ -318,6 +325,7 @@ pub(super) fn BiggestFilesCard(
                                     <TableHeaderCell>"File"</TableHeaderCell>
                                     <TableHeaderCell>"App"</TableHeaderCell>
                                     <TableHeaderCell>"Size"</TableHeaderCell>
+                                    <TableHeaderCell>""</TableHeaderCell>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -325,6 +333,12 @@ pub(super) fn BiggestFilesCard(
                                     .into_iter()
                                     .map(|f| {
                                         let href = file_href(&f.id);
+                                        let target = delete_target(&f);
+                                        let label = format!("Delete {}", f.file_name);
+                                        let ask = Callback::new(move |_| {
+                                            pending.set(Some(target.clone()));
+                                            delete_open.set(true);
+                                        });
                                         view! {
                                             <TableRow>
                                                 <TableCell>
@@ -332,6 +346,16 @@ pub(super) fn BiggestFilesCard(
                                                 </TableCell>
                                                 <TableCell>{format::app_name(&f.source_table)}</TableCell>
                                                 <TableCell>{format_bytes(f.size_bytes)}</TableCell>
+                                                <TableCell>
+                                                    <Button
+                                                        appearance=ButtonAppearance::Subtle
+                                                        attr:data-testid="storage-biggest-delete"
+                                                        attr:aria-label=label
+                                                        on_click=ask
+                                                    >
+                                                        "Delete"
+                                                    </Button>
+                                                </TableCell>
                                             </TableRow>
                                         }
                                     })
@@ -343,6 +367,22 @@ pub(super) fn BiggestFilesCard(
                 </Flex>
             </CardContent>
         </Card>
+        <DeleteDialog
+            open=delete_open
+            files=Signal::derive(move || pending.get().into_iter().collect())
+            on_deleted=on_deleted
+        />
+    }
+}
+
+/// What [`DeleteDialog`] needs to know about a Biggest files row.
+fn delete_target(f: &MyFileRow) -> DeleteTarget {
+    DeleteTarget {
+        id: f.id.clone(),
+        file_name: f.file_name.clone(),
+        app_name: format::app_name(&f.source_table),
+        size_bytes: f.size_bytes,
+        quarantined: f.file_status == "quarantined",
     }
 }
 
