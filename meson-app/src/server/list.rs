@@ -33,7 +33,8 @@ pub struct MyFileRow {
         topic = "meson.file.updated",
         ws = "/ws/meson-files",
         strategy = "refetch",
-        auth = "user"
+        auth = "user",
+        key = "self"
     )
 )]
 #[uf_product_macros::server(permission = "FilesRead")]
