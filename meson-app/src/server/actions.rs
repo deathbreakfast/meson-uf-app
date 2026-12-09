@@ -37,7 +37,7 @@ pub struct DownloadPayload {
 }
 
 /// Delete one of the session user's files with its bytes.
-#[uf_product_macros::server(permission = "FilesRead")]
+#[uf_product_macros::server]
 pub async fn delete_my_file(id: String) -> Result<DeleteResult, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
@@ -58,7 +58,7 @@ pub async fn delete_my_file(id: String) -> Result<DeleteResult, ServerFnError> {
 }
 
 /// The bytes of one of the session user's files, for Download.
-#[uf_product_macros::server(permission = "FilesRead")]
+#[uf_product_macros::server]
 pub async fn download_my_file(id: String) -> Result<DownloadPayload, ServerFnError> {
     #[cfg(feature = "ssr")]
     {

@@ -5,8 +5,7 @@ export type SeedAuthKind =
   | "owner"
   | "peer"
   | "unverified"
-  | "broken_session"
-  | "no_files_read";
+  | "broken_session";
 
 export type SeedFixtures = {
   owner_image_file_id: string;
