@@ -73,18 +73,19 @@ cargo check -p meson-app --features ssr
 
 | Consumer | Role |
 |----------|------|
-| [unified-field-embedded](https://github.com/unified-field-dev/unified-field-embedded) | Mount `<MesonRoutes />` at `/meson`; must grant `FilesRead` (see below) |
-| The FamBam and site hosts | Mount `<MesonRoutes />`; must grant `FilesRead` (see below) |
+| [unified-field-embedded](https://github.com/unified-field-dev/unified-field-embedded) | Mount `<MesonRoutes />` at `/meson` |
+| The FamBam host | Mount `<MesonRoutes />` |
 | [lepton](https://github.com/unified-field-dev/lepton) `lepton-host-adapter` | Upload API uses the same Meson blob store the UI previews |
 | Finance (planned) | File-trait uploads surface in My Files once wired |
 
-## Granting FilesRead
+## Permissions
 
-My Files fails closed without the `FilesRead` permission, and the manifest has
-no default grant. Every host that mounts `MesonRoutes` with a Gauge-backed
-`PermissionBackend` has to grant `FilesRead` to its members group, or its users
-see "You can't open My Files yet". Today that means the embedded, FamBam and site
-hosts.
+Every signed-in user can open My Files; it needs no Gauge permission. Users only
+ever see their own uploads, because each read goes through their session's
+Valence handle and the File tables' own policies. A product that wants a Gauge
+permission on its uploads adds it to its own Valence schema. The one Meson
+permission is `StorageAdmin`, which opens the Storage page's Everyone tab and
+the cost settings.
 
 ## Security
 

@@ -147,23 +147,6 @@ fn e2e_l03b_my_files_sign_in_state_sad() {
     );
 }
 
-/// A withheld `FilesRead` shows the denied state.
-#[test]
-fn e2e_l03c_my_files_denied_state_sad() {
-    let html = render_html(move || {
-        view! {
-            <ErrorBar
-                error=ServerFnError::new("permission_denied::FilesRead")
-                what="your files"
-                on_retry=Callback::new(|()| {})
-            />
-        }
-        .into_any()
-    });
-    assert!(html.contains("meson-files-read-denied"), "{html}");
-    assert!(html.contains("Ask a site owner"), "{html}");
-}
-
 /// Summary line: size, cost and the link to the Storage page.
 #[test]
 fn e2e_l03_my_files_storage_summary_happy() {

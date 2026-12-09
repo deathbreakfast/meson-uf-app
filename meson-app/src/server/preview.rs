@@ -33,7 +33,7 @@ pub struct FilePreviewPayload {
     pub size_bytes: i64,
 }
 
-#[uf_product_macros::server(permission = "FilesRead")]
+#[uf_product_macros::server]
 pub async fn get_my_file_preview(id: String) -> Result<FilePreviewPayload, ServerFnError> {
     #[cfg(feature = "ssr")]
     {

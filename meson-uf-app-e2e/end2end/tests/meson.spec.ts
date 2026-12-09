@@ -94,23 +94,6 @@ test.describe("pw-meson", () => {
     await expect(page.getByText(/auth:|error running server function/)).toHaveCount(0);
   });
 
-  test("pw-meson-no-files-read-denied-sad", async ({ page }) => {
-    await seedAuth(page, "no_files_read");
-    await page.goto("/meson");
-    await waitForHydrated(page);
-
-    const denied = page.getByTestId("meson-files-read-denied");
-    await expect(denied.getByText("You can't open My Files yet")).toBeVisible();
-    await expect(denied.getByText(/Files read permission/)).toBeVisible();
-    await expect(denied.getByRole("link", { name: "Ask a site owner" })).toBeVisible();
-    await expect(page.getByTestId("meson-my-files")).toHaveCount(0);
-
-    await page.goto("/meson/files/owner-image");
-    await waitForHydrated(page);
-    await expect(page.getByTestId("meson-files-read-denied")).toBeVisible();
-    await expect(page.getByTestId("meson-file-detail")).toHaveCount(0);
-  });
-
   test("pw-meson-file-not-in-your-files-sad", async ({ page }) => {
     const seeded = await seedAuth(page, "owner");
     const ids = [

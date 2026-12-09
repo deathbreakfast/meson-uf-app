@@ -14,9 +14,7 @@ pub const E2E_OWNER_USER: &str = "user:owner";
 pub const E2E_PEER_USER: &str = "user:peer";
 #[cfg(feature = "ssr")]
 pub const E2E_UNVERIFIED_USER: &str = "user:unverified";
-#[cfg(feature = "ssr")]
-pub const E2E_NO_FILES_READ_USER: &str = "user:nofiles";
-/// Holds `StorageAdmin` as well as `FilesRead`.
+/// Holds `StorageAdmin`.
 #[cfg(feature = "ssr")]
 pub const E2E_SITE_OWNER_USER: &str = "user:siteowner";
 /// Not a `table:id` shape — `RecordId::parse` rejects it, so any handler
@@ -38,9 +36,7 @@ pub enum E2eAuthKind {
     /// Authenticated with a session user id that isn't a valid Valence
     /// `RecordId` — drives the My Files list/preview `io`/`auth` error path.
     BrokenSession,
-    /// Signed in and verified, but `FilesRead` is withheld (see [`E2ePermissionBackend`]).
-    NoFilesRead,
-    /// A site owner: `FilesRead` plus `StorageAdmin` (Everyone tab, cost settings).
+    /// A site owner: holds `StorageAdmin` (Everyone tab, cost settings).
     SiteOwner,
 }
 
@@ -52,7 +48,6 @@ impl E2eAuthKind {
             Self::Peer => "peer",
             Self::Unverified => "unverified",
             Self::BrokenSession => "broken_session",
-            Self::NoFilesRead => "no_files_read",
             Self::SiteOwner => "site_owner",
         }
     }
@@ -63,7 +58,6 @@ impl E2eAuthKind {
             "peer" => Self::Peer,
             "unverified" | "authenticated_unverified" => Self::Unverified,
             "broken_session" => Self::BrokenSession,
-            "no_files_read" => Self::NoFilesRead,
             "site_owner" => Self::SiteOwner,
             _ => Self::Anonymous,
         }
@@ -77,7 +71,6 @@ impl E2eAuthKind {
             Self::Peer => Some(E2E_PEER_USER),
             Self::Unverified => Some(E2E_UNVERIFIED_USER),
             Self::BrokenSession => Some(E2E_BROKEN_SESSION_USER),
-            Self::NoFilesRead => Some(E2E_NO_FILES_READ_USER),
             Self::SiteOwner => Some(E2E_SITE_OWNER_USER),
         }
     }
@@ -108,14 +101,6 @@ impl E2eAuthKind {
                 avatar_url: None,
                 roles: vec!["user".into()],
                 email_verified: false,
-            }),
-            Self::NoFilesRead => AuthSession::Authenticated(AuthenticatedUser {
-                user_id: "nofiles".into(),
-                email: Some("nofiles@example.com".into()),
-                display_name: Some("No Files Read".into()),
-                avatar_url: None,
-                roles: vec!["user".into()],
-                email_verified: true,
             }),
             Self::SiteOwner => AuthSession::Authenticated(AuthenticatedUser {
                 user_id: "siteowner".into(),
@@ -237,10 +222,8 @@ pub async fn e2e_session_user_id(session: &tower_sessions::Session) -> Option<&'
         .and_then(|raw| E2eAuthKind::parse(&raw).session_user_id())
 }
 
-/// Lab stand-in for a Gauge-backed host: every signed-in user is a member and
-/// holds `FilesRead`, except the `no_files_read` seed kind. A real host does
-/// the same by granting `FilesRead` to its members group in Gauge. Only
-/// `site_owner` also holds `StorageAdmin`.
+/// Lab stand-in for a Gauge-backed host: only `site_owner` holds
+/// `StorageAdmin`. My Files itself needs no permission.
 #[cfg(feature = "ssr")]
 pub struct E2ePermissionBackend;
 
@@ -255,9 +238,8 @@ impl uf_product::permissions::PermissionBackend for E2ePermissionBackend {
             .map_err(|e| ServerFnError::new(e.to_string()))?
             .map_or(E2eAuthKind::Anonymous, |raw| E2eAuthKind::parse(&raw));
         let allowed = match kind {
-            E2eAuthKind::Anonymous | E2eAuthKind::NoFilesRead => false,
-            E2eAuthKind::SiteOwner => matches!(permission_name, "FilesRead" | "StorageAdmin"),
-            _ => permission_name == "FilesRead",
+            E2eAuthKind::SiteOwner => permission_name == "StorageAdmin",
+            _ => false,
         };
         Ok(allowed)
     }

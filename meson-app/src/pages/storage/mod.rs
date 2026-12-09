@@ -78,7 +78,7 @@ pub fn StoragePage() -> impl IntoView {
     let refresh = RwSignal::new(0_u64);
     let settings_open = RwSignal::new(false);
 
-    // Browser-only, like `FilesReadGate`: the server render has no backend.
+    // Browser-only: the server render has no permission backend.
     Effect::new(move |_| {
         spawn_local(async move {
             let ok = matches!(

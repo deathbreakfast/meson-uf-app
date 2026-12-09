@@ -16,7 +16,7 @@ use crate::gate_demos::{write_e2e_auth_kind, E2eAuthKind};
 
 #[derive(Debug, Deserialize)]
 pub struct SeedRequest {
-    /// `anonymous` | `owner` | `peer` | `unverified` | `broken_session` | `no_files_read` | `site_owner`
+    /// `anonymous` | `owner` | `peer` | `unverified` | `broken_session` | `site_owner`
     #[serde(default = "default_auth")]
     pub auth: String,
     /// Replaces the `meson_storage_daily` rows and the cost settings when set.

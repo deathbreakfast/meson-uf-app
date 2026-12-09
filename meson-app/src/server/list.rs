@@ -37,7 +37,7 @@ pub struct MyFileRow {
         key = "self"
     )
 )]
-#[uf_product_macros::server(permission = "FilesRead")]
+#[uf_product_macros::server]
 pub async fn list_my_files() -> Result<Vec<MyFileRow>, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
