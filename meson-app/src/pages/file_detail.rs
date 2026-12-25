@@ -424,6 +424,13 @@ fn DetailsCard(detail: MyFileDetail, scan: Scan) -> impl IntoView {
         Scan::Scanning => "Scanning",
         Scan::Quarantined => "Flagged by the virus scan",
     };
+    // A pending file has no scan time; a finished one without it was scanned
+    // before meson recorded the time.
+    let checked = if scan == Scan::Scanning {
+        None
+    } else {
+        file.scanned_at.clone()
+    };
     let storage = detail
         .storage
         .map(|s| storage_label(s.stored_bytes, s.copies, s.cost_per_month, &s.currency));
@@ -442,7 +449,12 @@ fn DetailsCard(detail: MyFileDetail, scan: Scan) -> impl IntoView {
                         <DetailRow label="Uploaded" key="uploaded">
                             <time datetime=uploaded.clone()>{time_label(&uploaded)}</time>
                         </DetailRow>
-                        <DetailRow label="Virus scan" key="scan">{scan_text}</DetailRow>
+                        <DetailRow label="Virus scan" key="scan">
+                            {scan_text}
+                            {checked.map(|at| view! {
+                                " · Checked " <time datetime=at.clone()>{time_label(&at)}</time>
+                            })}
+                        </DetailRow>
                         {storage.map(|text| view! {
                             <DetailRow label="Storage" key="storage">{text}</DetailRow>
                         })}

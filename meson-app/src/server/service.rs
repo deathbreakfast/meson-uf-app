@@ -24,6 +24,7 @@ fn row_from_file(row: &meson::generated::FileModel) -> Result<MyFileRow, MesonAp
         size_bytes: *row.size_bytes(),
         file_status: row.file_status().to_string(),
         uploaded_at: row.uploaded_at().to_rfc3339(),
+        scanned_at: row.scanned_at().map(|t| t.to_rfc3339()),
     })
 }
 

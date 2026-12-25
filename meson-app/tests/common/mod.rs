@@ -104,6 +104,7 @@ pub async fn seed_file(
         FileFileStatus::Available,
         uploader,
         Utc::now(),
+        Some(Utc::now()),
     )
     .expect("E2eMesonFile::new");
     let created = E2eMesonFile::upsert(bare_id, row, valence, valence::use_!(r"**Test:** Fixture **E2e Meson File** save for `meson-app tests/common` so the suite can arrange and assert persistence behavior. CI and developers running the suite only."))
