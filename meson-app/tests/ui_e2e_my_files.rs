@@ -28,6 +28,7 @@ fn sample_row(id: &str, status: &str) -> MyFileRow {
         size_bytes: 1024,
         file_status: status.into(),
         uploaded_at: "2026-01-01T00:00:00Z".into(),
+        scanned_at: None,
     }
 }
 
