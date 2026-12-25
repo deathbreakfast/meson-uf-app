@@ -227,7 +227,7 @@ pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
             },
             "scanning" => SeedSpec {
                 status: FileFileStatus::PendingVirusScan,
-            scanned_at: None,
+                scanned_at: None,
                 uploaded_at: Utc::now() - Duration::minutes(1),
                 ..SeedSpec::available(
                     &id,
