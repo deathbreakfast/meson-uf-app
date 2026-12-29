@@ -96,6 +96,8 @@ struct SeedSpec<'a> {
     size_bytes: Option<i64>,
     status: FileFileStatus,
     uploaded_at: DateTime<Utc>,
+    /// When the scan finished; set it only on rows past the scan.
+    scanned_at: Option<DateTime<Utc>>,
 }
 
 impl<'a> SeedSpec<'a> {
@@ -117,6 +119,7 @@ impl<'a> SeedSpec<'a> {
             size_bytes: None,
             status: FileFileStatus::Available,
             uploaded_at: Utc::now(),
+            scanned_at: Some(Utc::now()),
         }
     }
 }
@@ -151,6 +154,7 @@ async fn seed_file(valence: &Valence, spec: SeedSpec<'_>) -> String {
         spec.status,
         spec.uploader,
         spec.uploaded_at,
+        spec.scanned_at,
     )
     .expect("E2eMesonFile::new");
     let created = E2eMesonFile::upsert(spec.id, row, valence, valence::use_!(r"**Test:** Fixture **E2e Meson File** save for `e2e_valence` so the suite can arrange and assert persistence behavior. CI and developers running the suite only."))
@@ -174,6 +178,7 @@ async fn seed_owned_file(valence: &Valence, spec: SeedSpec<'_>) -> String {
         spec.status,
         spec.uploader,
         spec.uploaded_at,
+        spec.scanned_at,
     )
     .expect("E2eMesonOwnedFile::new");
     let created = E2eMesonOwnedFile::upsert(spec.id, row, valence, valence::use_!(r"**Test:** Fixture **E2e Meson Owned File** save for `e2e_valence` so delete specs get their own rows to delete. CI and developers running the suite only."))
@@ -222,6 +227,7 @@ pub async fn seed_fresh_files(kinds: &[String]) -> Vec<(String, String)> {
             },
             "scanning" => SeedSpec {
                 status: FileFileStatus::PendingVirusScan,
+                scanned_at: None,
                 uploaded_at: Utc::now() - Duration::minutes(1),
                 ..SeedSpec::available(
                     &id,
@@ -363,6 +369,7 @@ pub async fn init_e2e_valence() {
         &system,
         SeedSpec {
             status: FileFileStatus::PendingVirusScan,
+            scanned_at: None,
             uploaded_at: Utc::now() - Duration::minutes(1),
             ..SeedSpec::available(
                 "owner-scanning",
@@ -379,6 +386,7 @@ pub async fn init_e2e_valence() {
         &system,
         SeedSpec {
             status: FileFileStatus::PendingVirusScan,
+            scanned_at: None,
             uploaded_at: Utc::now() - Duration::hours(3),
             ..SeedSpec::available(
                 "owner-slow-scan",

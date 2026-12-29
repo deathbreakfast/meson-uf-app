@@ -20,6 +20,9 @@ pub struct MyFileRow {
     pub file_status: String,
     /// Uploaded-at ISO timestamp.
     pub uploaded_at: String,
+    /// When the virus scan finished (ISO timestamp); `None` while pending or
+    /// when the file was never scanned.
+    pub scanned_at: Option<String>,
 }
 
 /// Photon live list — refetches when `meson.file.updated` fires for the session user.

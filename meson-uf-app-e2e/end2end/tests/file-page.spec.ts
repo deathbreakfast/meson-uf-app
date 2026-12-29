@@ -29,6 +29,10 @@ test.describe("pw-meson-file-page", () => {
     await expect(details.getByTestId("meson-detail-type")).toContainText("PNG image");
     await expect(details.getByTestId("meson-detail-size")).toContainText(/\(\d[\d,]* bytes\)/);
     await expect(details.getByTestId("meson-detail-scan")).toContainText("Clean");
+    await expect(details.getByTestId("meson-detail-scan")).toContainText("Checked");
+    const checked = details.getByTestId("meson-detail-scan").locator("time");
+    await expect(checked).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    await expect(checked).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M UTC$/);
     const uploaded = details.getByTestId("meson-detail-uploaded").locator("time");
     await expect(uploaded).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     await expect(uploaded).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M UTC$/);
@@ -59,6 +63,7 @@ test.describe("pw-meson-file-page", () => {
     const url = page.url();
     await expect(detail.getByTestId("meson-file-scan-badge")).toHaveText("Scanning");
     await expect(detail.getByTestId("meson-file-download")).toBeDisabled();
+    await expect(detail.getByTestId("meson-detail-scan")).not.toContainText("Checked");
     // A reload would drop this; the live refresh must not.
     await page.evaluate(() => {
       (window as unknown as { __noReload: boolean }).__noReload = true;
@@ -71,6 +76,7 @@ test.describe("pw-meson-file-page", () => {
     await expect(detail.getByTestId("meson-file-scanning")).toHaveCount(0);
     await expect(detail.getByTestId("meson-file-download")).toBeEnabled();
     await expect(detail.getByTestId("meson-detail-scan")).toContainText("Clean");
+    await expect(detail.getByTestId("meson-detail-scan")).toContainText("Checked");
     expect(page.url()).toBe(url);
     expect(
       await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload),
@@ -96,6 +102,7 @@ test.describe("pw-meson-file-page", () => {
 
     await expect(detail.getByTestId("meson-file-scan-badge")).toHaveText("Quarantined");
     await expect(detail.getByTestId("meson-file-quarantined")).toContainText("The virus scan flagged this file");
+    await expect(detail.getByTestId("meson-detail-scan")).toContainText("Checked");
     await expect(detail.getByTestId("meson-preview-blocked")).toContainText("Preview blocked");
     await expect(detail.getByTestId("meson-file-download")).toBeDisabled();
     await expect(detail.getByTestId("meson-file-delete")).toHaveAttribute("data-appearance", "danger");

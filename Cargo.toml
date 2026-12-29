@@ -154,3 +154,12 @@ orbital-style = { git = "https://github.com/unified-field-dev/orbital", branch =
 photon-leptos = { git = "https://github.com/deathbreakfast/photon-leptos", branch = "live-collab-policy-goals" }
 photon-leptos-macros = { git = "https://github.com/deathbreakfast/photon-leptos", branch = "live-collab-policy-goals" }
 photon-axum = { git = "https://github.com/deathbreakfast/photon-leptos", branch = "live-collab-policy-goals" }
+
+# Temporary: lepton-identity File trait scanned_at (profile_photo joins the My Files union) until it lands on unified-field-dev.
+[patch."https://github.com/unified-field-dev/lepton"]
+lepton = { git = "https://github.com/deathbreakfast/lepton", branch = "agent/mes-scanned-at-ui" }
+lepton-auth = { git = "https://github.com/deathbreakfast/lepton", branch = "agent/mes-scanned-at-ui" }
+lepton-auth-ui = { git = "https://github.com/deathbreakfast/lepton", branch = "agent/mes-scanned-at-ui" }
+lepton-host-adapter = { git = "https://github.com/deathbreakfast/lepton", branch = "agent/mes-scanned-at-ui" }
+lepton-identity = { git = "https://github.com/deathbreakfast/lepton", branch = "agent/mes-scanned-at-ui" }
+lepton-sms = { git = "https://github.com/deathbreakfast/lepton", branch = "agent/mes-scanned-at-ui" }

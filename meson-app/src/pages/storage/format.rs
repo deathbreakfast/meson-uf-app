@@ -396,6 +396,7 @@ mod tests {
             size_bytes: size,
             file_status: status.to_string(),
             uploaded_at: String::new(),
+            scanned_at: None,
         }
     }
 
