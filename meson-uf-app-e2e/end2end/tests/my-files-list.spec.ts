@@ -54,7 +54,7 @@ test.describe("pw-meson-my-files-list", () => {
 
   test("pw-meson-my-files-list-search-typeahead-happy", async ({ page }) => {
     await openList(page);
-    const box = page.getByTestId("meson-file-search").getByRole("combobox");
+    const box = page.getByTestId("meson-file-search").getByRole("textbox", { name: "Search file names" });
     await box.fill("r");
     // One character: no suggestions yet.
     await expect(page.getByTestId("meson-search-suggestion")).toHaveCount(0);
