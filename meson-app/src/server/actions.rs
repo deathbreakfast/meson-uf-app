@@ -1,10 +1,12 @@
-//! Delete and download one of the session user's files.
+//! Delete and download the session user's files, one at a time or many.
 //!
-//! Both load the row owner-scoped (a foreign or missing id is `not_found`) and
-//! run under the session actor. Delete goes through [`meson::delete_file`], so
-//! the app that stored the file can refuse and the table's `delete:` policy
-//! decides; download refuses files that are still being scanned or were
-//! flagged.
+//! Every action loads rows owner-scoped (a foreign or missing id is
+//! `not_found`, or a failed or skipped file in a bulk action) and runs under the
+//! session actor. Deletes go through [`meson::delete_file`] and
+//! [`meson::delete_files`], so the app that stored a file can refuse and the
+//! table's `delete:` policy decides. Downloads refuse files that are still
+//! being scanned or were flagged; [`download_my_files`] leaves them out of the
+//! zip and says which.
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -34,6 +36,103 @@ pub struct DownloadPayload {
     pub mime_type: String,
     /// The bytes, base64.
     pub content_base64: String,
+}
+
+/// Most files one [`delete_my_files`] call takes; the delete dialog sends
+/// smaller batches so it can show progress.
+pub const DELETE_BATCH_MAX: usize = 100;
+
+/// What happened to one file of a [`delete_my_files`] call.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum BulkDeleteOutcome {
+    /// The row is gone.
+    Deleted,
+    /// The app that stored the file refused; it's still there.
+    Refused {
+        /// The app's sentence for the person who asked.
+        reason: String,
+    },
+    /// Meson didn't finish this delete (missing, not yours, or a storage
+    /// error, logged server-side); it may still be there.
+    Failed,
+}
+
+/// One file's result from [`delete_my_files`].
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BulkDeleteResult {
+    /// Full `table:id`, as sent.
+    pub id: String,
+    /// What happened to it.
+    pub outcome: BulkDeleteOutcome,
+}
+
+/// Why [`download_my_files`] left a file out of the zip.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub enum SkipWhy {
+    /// The virus scan flagged it.
+    Quarantined,
+    /// The virus scan hasn't finished.
+    Scanning,
+    /// It's gone, isn't yours, or storage has no bytes for it.
+    Missing,
+}
+
+/// A file left out of a zip.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SkippedFile {
+    /// Full `table:id`, as sent.
+    pub id: String,
+    /// Why it was left out.
+    pub why: SkipWhy,
+}
+
+/// The zip, or the background task building it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ZipOutcome {
+    /// The finished zip, for the browser to save.
+    Ready {
+        /// Name to save it under (`my-files-2026-11-24.zip`).
+        file_name: String,
+        /// The archive, base64.
+        content_base64: String,
+        /// Files in it.
+        files: u64,
+        /// Size of the archive.
+        bytes: i64,
+    },
+    /// Too big for one request: a background task builds it and Meson
+    /// announces it when it's stored.
+    Queued {
+        /// The background task's id.
+        task_id: String,
+    },
+}
+
+/// What [`download_my_files`] answers.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ZipResponse {
+    /// The zip or its background task.
+    pub outcome: ZipOutcome,
+    /// Files left out, each with its reason.
+    pub skipped: Vec<SkippedFile>,
+}
+
+/// From how many files or bytes My Files offers a background zip instead of
+/// zipping while the dialog waits.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ZipLimits {
+    /// More files than this zip in the background.
+    pub max_files: u64,
+    /// More bytes than this zip in the background.
+    pub max_bytes: i64,
+}
+
+impl ZipLimits {
+    /// Whether a selection of `files` files and `bytes` bytes zips in the background.
+    #[must_use]
+    pub const fn needs_background(&self, files: u64, bytes: i64) -> bool {
+        files > self.max_files || bytes > self.max_bytes
+    }
 }
 
 /// Delete one of the session user's files with its bytes.
@@ -78,13 +177,83 @@ pub async fn download_my_file(id: String) -> Result<DownloadPayload, ServerFnErr
     }
 }
 
+/// Delete several of the session user's files (up to [`DELETE_BATCH_MAX`]),
+/// in order, with one result per id. A refusal or failure doesn't stop the rest.
+#[uf_product_macros::server]
+pub async fn delete_my_files(ids: Vec<String>) -> Result<Vec<BulkDeleteResult>, ServerFnError> {
+    #[cfg(feature = "ssr")]
+    {
+        use super::helpers::{session_user_record_id, session_valence_from_ctx, MesonAppError};
+
+        let ctx = higgs::Higgs::from_request().await?;
+        let v = session_valence_from_ctx(&ctx).map_err(MesonAppError::into_server_fn)?;
+        let user_rid = session_user_record_id(&ctx).map_err(MesonAppError::into_server_fn)?;
+        ssr::delete_files_for_user(&v, &user_rid, ids)
+            .await
+            .map_err(MesonAppError::into_server_fn)
+    }
+    #[cfg(not(feature = "ssr"))]
+    {
+        let _ = ids;
+        Err(ServerFnError::new("ssr required"))
+    }
+}
+
+/// Zip several of the session user's files into one download. Quarantined and
+/// still-scanning files are left out and listed; a selection past Meson's
+/// limits is zipped by a background task instead.
+#[uf_product_macros::server]
+pub async fn download_my_files(ids: Vec<String>) -> Result<ZipResponse, ServerFnError> {
+    #[cfg(feature = "ssr")]
+    {
+        use super::helpers::{session_user_record_id, session_valence_from_ctx, MesonAppError};
+
+        let ctx = higgs::Higgs::from_request().await?;
+        let v = session_valence_from_ctx(&ctx).map_err(MesonAppError::into_server_fn)?;
+        let user_rid = session_user_record_id(&ctx).map_err(MesonAppError::into_server_fn)?;
+        ssr::zip_files_for_user(&v, &user_rid, &ids, chrono::Utc::now().date_naive())
+            .await
+            .map_err(MesonAppError::into_server_fn)
+    }
+    #[cfg(not(feature = "ssr"))]
+    {
+        let _ = ids;
+        Err(ServerFnError::new("ssr required"))
+    }
+}
+
+/// When the Download dialog offers a background zip. Meson's own limits,
+/// lowered by `MESON_APP_ZIP_BACKGROUND_FILES` and
+/// `MESON_APP_ZIP_BACKGROUND_BYTES` when a host sets them.
+#[uf_product_macros::server]
+pub async fn get_zip_limits() -> Result<ZipLimits, ServerFnError> {
+    #[cfg(feature = "ssr")]
+    {
+        Ok(ssr::zip_limits_from(
+            std::env::var("MESON_APP_ZIP_BACKGROUND_FILES").ok(),
+            std::env::var("MESON_APP_ZIP_BACKGROUND_BYTES").ok(),
+        ))
+    }
+    #[cfg(not(feature = "ssr"))]
+    {
+        Err(ServerFnError::new("ssr required"))
+    }
+}
+
 #[cfg(feature = "ssr")]
 mod ssr {
+    use chrono::NaiveDate;
     use meson::generated::{FileFields, FileFileStatus};
-    use meson::{delete_file, get_by_id, DeleteError, DeleteOutcome, FileBytes};
+    use meson::{
+        delete_file, delete_files, get_by_id, zip_files, DeleteError, DeleteOutcome, FileBytes,
+        SkipReason, ZipError, ZipOutput, ZipResult, ZIP_INLINE_MAX_BYTES, ZIP_INLINE_MAX_FILES,
+    };
     use valence::{RecordId, Valence};
 
-    use super::{DeleteResult, DownloadPayload};
+    use super::{
+        BulkDeleteOutcome, BulkDeleteResult, DeleteResult, DownloadPayload, SkipWhy, SkippedFile,
+        ZipLimits, ZipOutcome, ZipResponse, DELETE_BATCH_MAX,
+    };
     use crate::server::helpers::{not_found_error, MesonAppError};
 
     fn parse_id(id: &str) -> Result<RecordId, MesonAppError> {
@@ -116,6 +285,133 @@ mod ssr {
             }
             FileFileStatus::Quarantined => Some("The virus scan flagged this file"),
         }
+    }
+
+    /// Map one of [`meson::delete_files`]'s answers onto a bulk result.
+    pub(super) fn bulk_outcome(outcome: &Result<DeleteOutcome, DeleteError>) -> BulkDeleteOutcome {
+        match outcome {
+            Ok(DeleteOutcome::Deleted { .. }) => BulkDeleteOutcome::Deleted,
+            Ok(DeleteOutcome::Refused(refusal)) => BulkDeleteOutcome::Refused {
+                reason: refusal.reason.clone(),
+            },
+            Ok(DeleteOutcome::NotFound) => BulkDeleteOutcome::Failed,
+            Err(e) => {
+                tracing::error!(outcome = "io", error = %e, "bulk file delete failed");
+                BulkDeleteOutcome::Failed
+            }
+        }
+    }
+
+    pub(super) async fn delete_files_for_user(
+        v: &Valence,
+        owner: &RecordId,
+        ids: Vec<String>,
+    ) -> Result<Vec<BulkDeleteResult>, MesonAppError> {
+        if ids.len() > DELETE_BATCH_MAX {
+            return Err(MesonAppError::invalid(format!(
+                "Delete at most {DELETE_BATCH_MAX} files at a time"
+            )));
+        }
+        let parsed: Vec<RecordId> = ids.iter().filter_map(|id| RecordId::parse(id)).collect();
+        let mut answers = delete_files(v, owner, &parsed).await.into_iter();
+        // `delete_files` answers in order, one per parsed id; ids that don't
+        // parse can't be anyone's file.
+        Ok(ids
+            .into_iter()
+            .map(|id| {
+                let outcome = if RecordId::parse(&id).is_some() {
+                    answers
+                        .next()
+                        .map_or(BulkDeleteOutcome::Failed, |(_, r)| bulk_outcome(&r))
+                } else {
+                    BulkDeleteOutcome::Failed
+                };
+                BulkDeleteResult { id, outcome }
+            })
+            .collect())
+    }
+
+    /// The limits the dialog uses: Meson's, or lower ones from the host's settings.
+    pub(super) fn zip_limits_from(files: Option<String>, bytes: Option<String>) -> ZipLimits {
+        let inline_files = u64::try_from(ZIP_INLINE_MAX_FILES).unwrap_or(u64::MAX);
+        let max_files = files
+            .and_then(|f| f.trim().parse::<u64>().ok())
+            .map_or(inline_files, |f| f.min(inline_files));
+        let max_bytes = bytes
+            .and_then(|b| b.trim().parse::<i64>().ok())
+            .map_or(ZIP_INLINE_MAX_BYTES, |b| b.min(ZIP_INLINE_MAX_BYTES));
+        ZipLimits {
+            max_files,
+            max_bytes,
+        }
+    }
+
+    /// `my-files-2026-11-24.zip`.
+    pub(super) fn zip_file_name(today: NaiveDate) -> String {
+        format!("my-files-{}.zip", today.format("%Y-%m-%d"))
+    }
+
+    const fn skip_why(reason: SkipReason) -> SkipWhy {
+        match reason {
+            SkipReason::Quarantined => SkipWhy::Quarantined,
+            SkipReason::Scanning => SkipWhy::Scanning,
+            SkipReason::NotFound | SkipReason::BlobMissing => SkipWhy::Missing,
+        }
+    }
+
+    /// Map [`meson::zip_files`]'s answer onto the wire. `unparsed` ids never
+    /// reached Meson and are listed as missing.
+    pub(super) fn zip_response(
+        result: ZipResult,
+        unparsed: Vec<String>,
+        today: NaiveDate,
+    ) -> ZipResponse {
+        let mut skipped: Vec<SkippedFile> = result
+            .skipped
+            .into_iter()
+            .map(|(id, reason)| SkippedFile {
+                id: id.to_string(),
+                why: skip_why(reason),
+            })
+            .collect();
+        skipped.extend(unparsed.into_iter().map(|id| SkippedFile {
+            id,
+            why: SkipWhy::Missing,
+        }));
+        let outcome = match result.output {
+            ZipOutput::Bytes(bytes) => ZipOutcome::Ready {
+                file_name: zip_file_name(today),
+                bytes: i64::try_from(bytes.len()).unwrap_or(i64::MAX),
+                files: u64::try_from(result.included.len()).unwrap_or(u64::MAX),
+                content_base64: base64::Engine::encode(
+                    &base64::engine::general_purpose::STANDARD,
+                    bytes,
+                ),
+            },
+            ZipOutput::Queued { task_id } => ZipOutcome::Queued { task_id },
+        };
+        ZipResponse { outcome, skipped }
+    }
+
+    pub(super) async fn zip_files_for_user(
+        v: &Valence,
+        owner: &RecordId,
+        ids: &[String],
+        today: NaiveDate,
+    ) -> Result<ZipResponse, MesonAppError> {
+        let (parsed, unparsed): (Vec<_>, Vec<_>) = ids
+            .iter()
+            .map(|id| (id, RecordId::parse(id)))
+            .partition(|(_, rid)| rid.is_some());
+        let parsed: Vec<RecordId> = parsed.into_iter().filter_map(|(_, rid)| rid).collect();
+        let unparsed = unparsed.into_iter().map(|(id, _)| id.clone()).collect();
+        let result = zip_files(v, owner, &parsed).await.map_err(|e| match e {
+            ZipError::BosonNotConfigured | ZipError::Enqueue(_) => {
+                MesonAppError::io_source("background zip unavailable", e)
+            }
+            other => MesonAppError::io_source("zip failed", other),
+        })?;
+        Ok(zip_response(result, unparsed, today))
     }
 
     pub(super) async fn delete_file_for_user(
@@ -159,11 +455,18 @@ mod ssr {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+    use chrono::NaiveDate;
     use meson::generated::FileFileStatus;
-    use meson::{DeleteOutcome, DeleteRefusal};
+    use meson::{
+        DeleteError, DeleteOutcome, DeleteRefusal, SkipReason, ZipOutput, ZipResult,
+        ZIP_INLINE_MAX_BYTES,
+    };
+    use valence::RecordId;
 
-    use super::ssr::{delete_result, download_refusal};
-    use super::DeleteResult;
+    use super::ssr::{
+        bulk_outcome, delete_result, download_refusal, zip_file_name, zip_limits_from, zip_response,
+    };
+    use super::{BulkDeleteOutcome, DeleteResult, SkipWhy, ZipLimits, ZipOutcome};
 
     #[test]
     fn delete_outcomes_map_to_results() {
@@ -190,5 +493,107 @@ mod tests {
         assert!(download_refusal(&FileFileStatus::PendingVirusScan).is_some());
         assert!(download_refusal(&FileFileStatus::VirusScanComplete).is_some());
         assert!(download_refusal(&FileFileStatus::Quarantined).is_some());
+    }
+
+    #[test]
+    fn bulk_outcomes_map_each_answer() {
+        assert_eq!(
+            bulk_outcome(&Ok(DeleteOutcome::Deleted {
+                blob_removed: false
+            })),
+            BulkDeleteOutcome::Deleted
+        );
+        assert_eq!(
+            bulk_outcome(&Ok(DeleteOutcome::Refused(DeleteRefusal::new(
+                "It's attached to an open expense."
+            )))),
+            BulkDeleteOutcome::Refused {
+                reason: "It's attached to an open expense.".into()
+            }
+        );
+        assert_eq!(
+            bulk_outcome(&Ok(DeleteOutcome::NotFound)),
+            BulkDeleteOutcome::Failed
+        );
+        assert_eq!(
+            bulk_outcome(&Err(DeleteError::Valence(valence::Error::Validation(
+                "boom".into()
+            )))),
+            BulkDeleteOutcome::Failed
+        );
+    }
+
+    #[test]
+    fn limits_only_ever_go_down() {
+        let default = zip_limits_from(None, None);
+        assert_eq!(default.max_files, 500);
+        assert_eq!(default.max_bytes, ZIP_INLINE_MAX_BYTES);
+        let lab = zip_limits_from(Some("20".into()), Some(" 5000 ".into()));
+        assert_eq!(
+            lab,
+            ZipLimits {
+                max_files: 20,
+                max_bytes: 5_000
+            }
+        );
+        let higher = zip_limits_from(Some("100000".into()), Some("junk".into()));
+        assert_eq!(higher, default);
+        assert!(lab.needs_background(21, 10));
+        assert!(lab.needs_background(2, 5_001));
+        assert!(!lab.needs_background(20, 5_000));
+    }
+
+    #[test]
+    fn zip_answers_carry_the_name_and_whats_left_out() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 24).unwrap();
+        assert_eq!(zip_file_name(today), "my-files-2026-11-24.zip");
+        let a = RecordId::new("e2e_meson_file", "a");
+        let q = RecordId::new("e2e_meson_file", "q");
+        let s = RecordId::new("e2e_meson_file", "s");
+        let r = zip_response(
+            ZipResult {
+                output: ZipOutput::Bytes(vec![1, 2, 3]),
+                included: vec![a],
+                skipped: vec![(q, SkipReason::Quarantined), (s, SkipReason::Scanning)],
+            },
+            vec!["nonsense".into()],
+            today,
+        );
+        match r.outcome {
+            ZipOutcome::Ready {
+                file_name,
+                files,
+                bytes,
+                ..
+            } => {
+                assert_eq!(file_name, "my-files-2026-11-24.zip");
+                assert_eq!((files, bytes), (1, 3));
+            }
+            ZipOutcome::Queued { .. } => panic!("expected bytes"),
+        }
+        let whys: Vec<SkipWhy> = r.skipped.iter().map(|s| s.why).collect();
+        assert_eq!(
+            whys,
+            vec![SkipWhy::Quarantined, SkipWhy::Scanning, SkipWhy::Missing]
+        );
+        assert_eq!(r.skipped[0].id, "e2e_meson_file:q");
+
+        let queued = zip_response(
+            ZipResult {
+                output: ZipOutput::Queued {
+                    task_id: "t-1".into(),
+                },
+                included: vec![],
+                skipped: vec![],
+            },
+            vec![],
+            today,
+        );
+        assert_eq!(
+            queued.outcome,
+            ZipOutcome::Queued {
+                task_id: "t-1".into()
+            }
+        );
     }
 }

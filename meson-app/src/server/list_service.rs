@@ -89,7 +89,7 @@ pub fn app_name(table: &str) -> String {
     meson::display_app_name(table).map_or_else(|| app_display_name(table), str::to_string)
 }
 
-fn app_labels(filters: &MyFilesFilters) -> Vec<AppLabel> {
+pub(crate) fn app_labels(filters: &MyFilesFilters) -> Vec<AppLabel> {
     filters
         .apps
         .iter()

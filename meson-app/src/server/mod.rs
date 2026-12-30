@@ -2,6 +2,7 @@
 
 mod actions;
 mod get;
+mod groups;
 mod helpers;
 mod list;
 #[cfg(feature = "ssr")]
@@ -13,8 +14,13 @@ mod storage;
 #[cfg(feature = "ssr")]
 mod storage_service;
 
-pub use actions::{delete_my_file, download_my_file, DeleteResult, DownloadPayload};
+pub use actions::{
+    delete_my_file, delete_my_files, download_my_file, download_my_files, get_zip_limits,
+    BulkDeleteOutcome, BulkDeleteResult, DeleteResult, DownloadPayload, SkipWhy, SkippedFile,
+    ZipLimits, ZipOutcome, ZipResponse, DELETE_BATCH_MAX,
+};
 pub use get::{file_storage, get_my_file, FileStorage, MyFileDetail};
+pub use groups::{group_my_files, month_days, month_label, FileGroup, GroupBy, MyFileGroups};
 pub use list::{
     count_my_files, list_all_my_files, list_my_biggest_files, list_my_files,
     subscribe_list_all_my_files, suggest_file_names, AppCount, AppLabel, ChoiceCount, FileKind,
