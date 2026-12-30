@@ -5,12 +5,11 @@ use leptos::prelude::*;
 use uf_product::components::{
     AutoGrid, Body1, Caption1, Caption1Strong, EmptyState, FlexItem, SpacingSize, Subtitle1,
 };
-use uf_product::primitives::Timestamp;
 use uf_product::primitives::{
     AreaChart, AxisDef, AxisPosition, Button, ButtonAppearance, Card, CardContent, CardHeader,
     CardHeaderAction, Flex, FlexWrap, Link, MessageBar, MessageBarActions, MessageBarBody,
     MessageBarIntent, MessageBarLayout, MessageBarTitle, ProgressBar, ScaleType, SeriesDef,
-    SkeletonItem, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow,
+    SkeletonItem, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Timestamp,
 };
 
 use super::format::{

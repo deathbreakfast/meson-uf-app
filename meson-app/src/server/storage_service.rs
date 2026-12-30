@@ -65,12 +65,16 @@ async fn read(router: Option<&SpectraRouter>, owner: &Owner) -> Read {
 /// Sum the files' sizes live when no daily run can be read.
 ///
 /// `owner` is `Some(user)` for a member and `None` for the whole site. The site
-/// total is for jobs that started as System, so a session actor gets `None` back
-/// and the view stays [`SizeSource::Unavailable`]. Files with no recorded size
-/// aren't counted, since the sum can't tell them from empty files.
+/// total is for jobs that started as System, so any other actor gets `None` back
+/// without a query, and the view stays [`SizeSource::Unavailable`]. Files with
+/// no recorded size aren't counted, since the sum can't tell them from empty
+/// files.
 async fn live_total(v: &Valence, owner: Option<RecordId>) -> Option<Usage> {
+    if owner.is_none() && !v.is_system() {
+        return None;
+    }
     let purpose = valence::use_!(
-        r"When the daily storage numbers are missing, the **Storage page adds up the sizes of your files** to show how much space they use. For a member that is **only files you uploaded**: a **count and a total of bytes**, **shown to you** on the Storage page. For site owners it is the same count and total for **every file on the site**, shown on the Everyone tab."
+        r"When the daily storage numbers are missing, the **Storage page adds up the sizes of your files** to show how much space they use. For a member that is **only files you uploaded**: a **count and a total of bytes**, **shown to you** on the Storage page. A job that runs as the site, not as a person, can add up every file on the site the same way; that count and total **aren't shown to any member**."
     );
     match meson::storage_summary(v, purpose, owner).await {
         Ok(sum) => Some(Usage {
@@ -86,6 +90,10 @@ async fn live_total(v: &Valence, owner: Option<RecordId>) -> Option<Usage> {
 }
 
 fn input_for(read: &Read, owner: &Owner, live: Option<Usage>, now: DateTime<Utc>) -> ViewInput {
+    let (size, total) = match live {
+        Some(total) => (SizeSource::Live, total),
+        None => (SizeSource::Unavailable, Usage::default()),
+    };
     match read {
         Read::Found(snapshot, history) => ViewInput {
             size: SizeSource::for_run(snapshot.ds, snapshot.measured_at, now),
@@ -99,23 +107,15 @@ fn input_for(read: &Read, owner: &Owner, live: Option<Usage>, now: DateTime<Utc>
             history: history.clone(),
         },
         Read::Empty => ViewInput {
-            size: if live.is_some() {
-                SizeSource::Live
-            } else {
-                SizeSource::Unavailable
-            },
-            total: live.unwrap_or_default(),
+            size,
+            total,
             by_app: Vec::new(),
             copies_reported: None,
             history: HistoryState::NoneYet,
         },
         Read::Down => ViewInput {
-            size: if live.is_some() {
-                SizeSource::Live
-            } else {
-                SizeSource::Unavailable
-            },
-            total: live.unwrap_or_default(),
+            size,
+            total,
             by_app: Vec::new(),
             copies_reported: None,
             history: HistoryState::Down,

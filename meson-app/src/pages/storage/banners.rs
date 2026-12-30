@@ -2,10 +2,9 @@
 //! it; members get the sentence only.
 
 use leptos::prelude::*;
-use uf_product::primitives::Timestamp;
 use uf_product::primitives::{
     Button, ButtonAppearance, Flex, MessageBar, MessageBarActions, MessageBarBody,
-    MessageBarIntent, MessageBarLayout, MessageBarTitle,
+    MessageBarIntent, MessageBarLayout, MessageBarTitle, Timestamp,
 };
 
 use super::format::{days_old, days_text, files_text};

@@ -10,12 +10,11 @@ use uf_product::components::{
     AutoGrid, Body1, Caption1, Code, EmptyState, EmptyStateCallToAction, Persona, PersonaConfig,
     PersonaSecondaryText, SpacingSize, StatCard, Subtitle1,
 };
-use uf_product::primitives::Timestamp;
 use uf_product::primitives::{
     Badge, BadgeAppearance, BadgeColor, BadgeSize, Button, ButtonAppearance, Card, CardContent,
     CardHeader, CardHeaderAction, CardHeaderDescription, DataRecord, DataTable, DataTableColumnDef,
     DataTableLocale, DataTableRowModel, DataTableToolbarConfig, DataValue, Flex, Link,
-    MessageBarIntent, PagingMode,
+    MessageBarIntent, PagingMode, Timestamp,
 };
 
 use super::banners::{Banner, Banners};
