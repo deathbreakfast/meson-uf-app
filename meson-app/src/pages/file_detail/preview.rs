@@ -10,10 +10,11 @@ use uf_product::components::{
 use uf_product::primitives::{
     Button, ButtonAppearance, Code, Flex, FlexAlign, MessageBar, MessageBarActions, MessageBarBody,
     MessageBarIntent, MessageBarLayout, MessageBarTitle, Skeleton, SkeletonItem, Spinner,
+    Timestamp,
 };
 
 use super::Scan;
-use crate::format::{size_label, time_label, type_label};
+use crate::format::{size_label, type_label};
 use crate::server::{FilePreviewPayload, MyFileDetail, PreviewMode, PREVIEW_LIMIT_BYTES};
 
 /// Preview card: the state for the file's scan, then its type.
@@ -40,7 +41,7 @@ pub(super) fn PreviewCard(
                     <Flex vertical=true align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap()>
                         <Spinner label="Checking for viruses" />
                         <Caption1>"Scanning since"</Caption1>
-                        <Caption1><time datetime=uploaded.clone()>{time_label(&uploaded)}</time></Caption1>
+                        <Timestamp value=uploaded.clone() />
                     </Flex>
                 </div>
             }

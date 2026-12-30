@@ -1,10 +1,11 @@
 //! Cards and layout shared by the Your storage and Everyone tabs.
 
-use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
+use chrono::NaiveDate;
 use leptos::prelude::*;
 use uf_product::components::{
     AutoGrid, Body1, Caption1, Caption1Strong, EmptyState, FlexItem, SpacingSize, Subtitle1,
 };
+use uf_product::primitives::Timestamp;
 use uf_product::primitives::{
     AreaChart, AxisDef, AxisPosition, Button, ButtonAppearance, Card, CardContent, CardHeader,
     CardHeaderAction, Flex, FlexWrap, Link, MessageBar, MessageBarActions, MessageBarBody,
@@ -115,24 +116,6 @@ pub(super) fn StorageSkeleton() -> impl IntoView {
                 </Card>
             </Flex>
         </div>
-    }
-}
-
-/// A time in the viewer's local zone, with UTC on hover.
-///
-/// Stands in for an Orbital `Timestamp`, which Orbital doesn't have yet.
-#[component]
-pub fn StorageTime(at: DateTime<Utc>) -> impl IntoView {
-    let iso = at.to_rfc3339_opts(SecondsFormat::Secs, true);
-    let local = at
-        .with_timezone(&chrono::Local)
-        .format("%b %-d, %Y, %-I:%M %p")
-        .to_string();
-    let utc = at.format("%b %-d, %Y, %H:%M UTC").to_string();
-    view! {
-        <Caption1>
-            <time datetime=iso title=utc>{local}</time>
-        </Caption1>
     }
 }
 
@@ -447,11 +430,11 @@ fn HowRow(label: &'static str, children: Children) -> impl IntoView {
 pub(super) fn HowCard(view: StorageView, actions: PageActions, site: bool) -> impl IntoView {
     let size_line = match view.size {
         SizeSource::Measured { measured_at, .. } => view! {
-            "Measured " <StorageTime at=measured_at /> " by the daily storage run."
+            "Measured " <Timestamp value=measured_at /> " by the daily storage run."
         }
         .into_any(),
         SizeSource::Stale { measured_at, .. } => view! {
-            "Last measured " <StorageTime at=measured_at /> ". The daily run has failed since then."
+            "Last measured " <Timestamp value=measured_at /> ". The daily run has failed since then."
         }
         .into_any(),
         SizeSource::Live => {

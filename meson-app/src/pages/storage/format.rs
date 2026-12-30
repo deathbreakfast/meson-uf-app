@@ -300,16 +300,26 @@ fn settings_of(view: &StorageView) -> StorageSettings {
     }
 }
 
-/// When no daily run could be read, sum the member's own files instead
-/// ([`SizeSource::Live`]). Any other view comes back unchanged.
+/// When no daily run could be read, fill in from the member's own files.
+///
+/// [`SizeSource::Unavailable`] sums the files into totals and a per-app split
+/// ([`SizeSource::Live`]). A [`SizeSource::Live`] view from the server has a
+/// total but no per-app split, so only the split is added and the total stays.
+/// Any other view comes back unchanged.
 ///
 /// Files with no recorded size count as missing. The history state is kept,
 /// so a Spectra outage still says history is down.
 #[must_use]
 pub fn with_live_sizes(view: StorageView, files: &[MyFileRow]) -> StorageView {
-    if view.size != SizeSource::Unavailable {
-        return view;
-    }
+    let server_total = match view.size {
+        SizeSource::Unavailable => None,
+        SizeSource::Live if view.by_app.is_empty() => Some(Usage {
+            files: view.totals.files,
+            bytes: view.totals.bytes,
+            missing_size_files: view.missing_size_files,
+        }),
+        _ => return view,
+    };
     let mut total = Usage::default();
     let mut by_app: Vec<(String, Usage)> = Vec::new();
     for f in files {
@@ -334,26 +344,13 @@ pub fn with_live_sizes(view: StorageView, files: &[MyFileRow]) -> StorageView {
     build_view(
         ViewInput {
             size: SizeSource::Live,
-            total,
+            total: server_total.unwrap_or(total),
             by_app,
             copies_reported: view.copies_reported,
             history: view.history,
         },
         &settings,
     )
-}
-
-/// The member's biggest files, largest first.
-#[must_use]
-pub fn biggest_files(files: &[MyFileRow], n: usize) -> Vec<MyFileRow> {
-    let mut sorted: Vec<MyFileRow> = files.to_vec();
-    sorted.sort_by(|a, b| {
-        b.size_bytes
-            .cmp(&a.size_bytes)
-            .then_with(|| a.file_name.cmp(&b.file_name))
-    });
-    sorted.truncate(n);
-    sorted
 }
 
 /// Files locked by the virus scan.
@@ -536,25 +533,40 @@ mod tests {
     }
 
     #[test]
+    fn live_sizes_keep_the_server_total_and_add_the_split() {
+        let files = vec![
+            file("receipt_scan", "a.png", 10, "available"),
+            file("profile_photo", "b.png", 20, "available"),
+        ];
+        let mut view = with_live_sizes(unavailable(PriceSource::Unset, HistoryState::Down), &[]);
+        view.totals.files = 9;
+        view.totals.bytes = 900;
+        let out = with_live_sizes(view, &files);
+        assert_eq!(out.totals.files, 9);
+        assert_eq!(out.totals.bytes, 900);
+        assert_eq!(out.by_app.len(), 2);
+        // A second pass finds a split and leaves the view alone.
+        assert_eq!(with_live_sizes(out.clone(), &files), out);
+    }
+
+    #[test]
     fn live_sizes_leave_measured_views_alone() {
         let mut view = unavailable(PriceSource::Unset, HistoryState::Down);
-        view.size = SizeSource::Live;
+        view.size = SizeSource::Measured {
+            ds: Utc::now().date_naive(),
+            measured_at: Utc::now(),
+        };
         let files = vec![file("t", "a", 10, "available")];
         assert_eq!(with_live_sizes(view.clone(), &files), view);
     }
 
     #[test]
-    fn biggest_and_quarantined() {
+    fn quarantined_and_file_href() {
         let files = vec![
             file("t", "small", 1, "available"),
             file("t", "big", 50, "available"),
             file("t", "mid", 10, "quarantined"),
         ];
-        let top: Vec<String> = biggest_files(&files, 2)
-            .into_iter()
-            .map(|f| f.file_name)
-            .collect();
-        assert_eq!(top, vec!["big", "mid"]);
         assert_eq!(quarantined_files(&files)[0].file_name, "mid");
         assert_eq!(file_href("t:mid"), "/meson/files/t%3Amid");
     }

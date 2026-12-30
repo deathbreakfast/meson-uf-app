@@ -62,7 +62,30 @@ async fn read(router: Option<&SpectraRouter>, owner: &Owner) -> Read {
     }
 }
 
-fn input_for(read: &Read, owner: &Owner, now: DateTime<Utc>) -> ViewInput {
+/// Sum the files' sizes live when no daily run can be read.
+///
+/// `owner` is `Some(user)` for a member and `None` for the whole site. The site
+/// total is for jobs that started as System, so a session actor gets `None` back
+/// and the view stays [`SizeSource::Unavailable`]. Files with no recorded size
+/// aren't counted, since the sum can't tell them from empty files.
+async fn live_total(v: &Valence, owner: Option<RecordId>) -> Option<Usage> {
+    let purpose = valence::use_!(
+        r"When the daily storage numbers are missing, the **Storage page adds up the sizes of your files** to show how much space they use. For a member that is **only files you uploaded**: a **count and a total of bytes**, **shown to you** on the Storage page. For site owners it is the same count and total for **every file on the site**, shown on the Everyone tab."
+    );
+    match meson::storage_summary(v, purpose, owner).await {
+        Ok(sum) => Some(Usage {
+            files: i64::try_from(sum.files).unwrap_or(i64::MAX),
+            bytes: sum.bytes,
+            missing_size_files: 0,
+        }),
+        Err(e) => {
+            tracing::warn!(error = %e, outcome = "live_total_unavailable", "live storage total unavailable");
+            None
+        }
+    }
+}
+
+fn input_for(read: &Read, owner: &Owner, live: Option<Usage>, now: DateTime<Utc>) -> ViewInput {
     match read {
         Read::Found(snapshot, history) => ViewInput {
             size: SizeSource::for_run(snapshot.ds, snapshot.measured_at, now),
@@ -75,18 +98,24 @@ fn input_for(read: &Read, owner: &Owner, now: DateTime<Utc>) -> ViewInput {
             copies_reported: snapshot.copies_reported(),
             history: history.clone(),
         },
-        // TODO(mes-lib-scale): sum live with `meson::storage_summary` (Some(user)
-        // for a member, None for the site) and return `SizeSource::Live`.
         Read::Empty => ViewInput {
-            size: SizeSource::Unavailable,
-            total: Usage::default(),
+            size: if live.is_some() {
+                SizeSource::Live
+            } else {
+                SizeSource::Unavailable
+            },
+            total: live.unwrap_or_default(),
             by_app: Vec::new(),
             copies_reported: None,
             history: HistoryState::NoneYet,
         },
         Read::Down => ViewInput {
-            size: SizeSource::Unavailable,
-            total: Usage::default(),
+            size: if live.is_some() {
+                SizeSource::Live
+            } else {
+                SizeSource::Unavailable
+            },
+            total: live.unwrap_or_default(),
             by_app: Vec::new(),
             copies_reported: None,
             history: HistoryState::Down,
@@ -109,7 +138,11 @@ pub async fn my_storage(
     let settings = storage_settings(v).await?;
     let owner = Owner::from_record(user_rid);
     let read = read(router, &owner).await;
-    Ok(build_view(input_for(&read, &owner, now), &settings))
+    let live = match read {
+        Read::Found(..) => None,
+        Read::Empty | Read::Down => live_total(v, Some(user_rid.clone())).await,
+    };
+    Ok(build_view(input_for(&read, &owner, live, now), &settings))
 }
 
 /// Site-wide storage for site owners.
@@ -129,7 +162,11 @@ pub async fn site_storage(
     let settings = storage_settings(v).await?;
     let site = Owner::site();
     let read = read(router, &site).await;
-    let view = build_view(input_for(&read, &site, now), &settings);
+    let live = match read {
+        Read::Found(..) => None,
+        Read::Empty | Read::Down => live_total(v, None).await,
+    };
+    let view = build_view(input_for(&read, &site, live, now), &settings);
     let (people, run_id, measured_at) = match &read {
         Read::Found(snapshot, _) => {
             let owners = snapshot
@@ -244,12 +281,23 @@ mod tests {
         let view = my_storage(Some(&router), &as_user(&system), &user(), now())
             .await
             .expect("view");
-        // TODO(mes-lib-scale): Live once `storage_summary` lands.
-        assert_eq!(view.size, SizeSource::Unavailable);
+        // No files yet: the live sum is an empty one.
+        assert_eq!(view.size, SizeSource::Live);
         assert_eq!(view.history, HistoryState::NoneYet);
         assert_eq!(view.copies, CopiesSource::Assumed);
         assert_eq!(view.price, PriceSource::Unset);
         assert_eq!(view.totals.bytes, 0);
+    }
+
+    #[tokio::test]
+    async fn live_total_sums_own_files_only_and_site_needs_system() {
+        let system = setup_valence().await;
+        let mine = live_total(&as_user(&system), Some(user())).await;
+        assert_eq!(mine.map(|u| (u.files, u.bytes)), Some((0, 0)));
+        // The site total is for jobs that started as System.
+        assert_eq!(live_total(&as_user(&system), None).await, None);
+        let site = live_total(&system, None).await;
+        assert_eq!(site.map(|u| u.files), Some(0));
     }
 
     #[tokio::test]
@@ -258,7 +306,7 @@ mod tests {
         let view = my_storage(None, &as_user(&system), &user(), now())
             .await
             .expect("view");
-        assert_eq!(view.size, SizeSource::Unavailable);
+        assert_eq!(view.size, SizeSource::Live);
         assert_eq!(view.history, HistoryState::Down);
     }
 

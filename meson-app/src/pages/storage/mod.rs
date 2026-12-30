@@ -23,19 +23,20 @@ use uf_product::components::{
 use uf_product::primitives::{Flex, Tab, TabList};
 
 use crate::components::ErrorBar;
-use crate::server::{get_my_storage, get_site_storage, list_my_files, MyFileRow};
+use crate::server::{
+    get_my_storage, get_site_storage, list_my_biggest_files, list_my_files, MyFileRow,
+};
 use crate::storage::view::{HistoryState, PriceSource, SizeSource, StorageView};
 
 use banners::Banners;
-pub use cards::StorageTime;
 use cards::{
     BiggestFilesCard, ByAppCard, HistoryCard, HowCard, MainColumn, SideColumn, StorageSkeleton,
     TwoColumns,
 };
 use everyone::{EveryoneDenied, EveryoneTab};
 use format::{
-    biggest_files, change_over_history, cost_stat, format_bytes, format_change, format_count,
-    quarantined_files, with_live_sizes,
+    change_over_history, cost_stat, format_bytes, format_change, format_count, quarantined_files,
+    with_live_sizes,
 };
 pub use run::{get_storage_run, run_storage_now, StorageRunInfo, JOB_NAME};
 #[cfg(feature = "ssr")]
@@ -113,6 +114,10 @@ pub fn StoragePage() -> impl IntoView {
 
     let my_res = Resource::new(move || refresh.get(), |_| get_my_storage());
     let files_res = Resource::new(move || refresh.get(), |_| list_my_files());
+    let biggest_res = Resource::new(
+        move || refresh.get(),
+        |_| list_my_biggest_files(u32::try_from(BIGGEST_FILES).unwrap_or(5)),
+    );
     let site_res = Resource::new(
         move || (refresh.get(), is_owner.get() == Some(true)),
         |(_, owner)| async move {
@@ -170,7 +175,7 @@ pub fn StoragePage() -> impl IntoView {
                     let on_everyone = tab.get() == TAB_EVERYONE;
                     match (on_everyone, is_owner.get()) {
                         (false, _) => {
-                            view! { <YourStorage my_res=my_res files_res=files_res actions=Signal::derive(actions) /> }
+                            view! { <YourStorage my_res=my_res files_res=files_res biggest_res=biggest_res actions=Signal::derive(actions) /> }
                                 .into_any()
                         }
                         (true, Some(true)) => {
@@ -205,17 +210,20 @@ pub fn StoragePage() -> impl IntoView {
 fn YourStorage(
     my_res: Resource<Result<StorageView, ServerFnError>>,
     files_res: Resource<Result<Vec<MyFileRow>, ServerFnError>>,
+    biggest_res: Resource<Result<Vec<MyFileRow>, ServerFnError>>,
     actions: Signal<PageActions>,
 ) -> impl IntoView {
     view! {
         <Transition fallback=StorageSkeleton>
             {move || {
                 let files = files_res.get();
+                let biggest = biggest_res.get();
                 match my_res.get() {
                     Some(Ok(view)) => {
                         let files = files.and_then(Result::ok).unwrap_or_default();
+                        let biggest = biggest.and_then(Result::ok).unwrap_or_default();
                         let view = with_live_sizes(view, &files);
-                        your_storage_view(view, &files, actions.get()).into_any()
+                        your_storage_view(view, biggest, &files, actions.get()).into_any()
                     }
                     Some(Err(e)) => view! {
                         <ErrorBar
@@ -232,7 +240,12 @@ fn YourStorage(
     }
 }
 
-fn your_storage_view(view: StorageView, files: &[MyFileRow], actions: PageActions) -> AnyView {
+fn your_storage_view(
+    view: StorageView,
+    biggest: Vec<MyFileRow>,
+    files: &[MyFileRow],
+    actions: PageActions,
+) -> AnyView {
     if view.size != SizeSource::Unavailable && view.totals.files == 0 {
         return view! {
             <div data-testid="storage-empty">
@@ -270,7 +283,6 @@ fn your_storage_view(view: StorageView, files: &[MyFileRow], actions: PageAction
         (_, None) => ("No history yet".to_string(), None),
     };
     let show_cost = view.price != PriceSource::Unset;
-    let biggest = biggest_files(files, BIGGEST_FILES);
     let quarantined = quarantined_files(files);
     let files_count = format_count(view.totals.files);
     let history = view.history.clone();

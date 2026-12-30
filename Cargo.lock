@@ -345,7 +345,7 @@ dependencies = [
 [[package]]
 name = "boson-core"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/boson?branch=main#85de9c93bebfcac7e1515b59e97335af36b2fce2"
+source = "git+https://github.com/unified-field-dev/boson?branch=main#817603e002ebb4b7cca5d338bbda3342b66c36ed"
 dependencies = [
  "async-trait",
  "chrono",
@@ -358,7 +358,7 @@ dependencies = [
 [[package]]
 name = "boson-macros"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/boson?branch=main#85de9c93bebfcac7e1515b59e97335af36b2fce2"
+source = "git+https://github.com/unified-field-dev/boson?branch=main#817603e002ebb4b7cca5d338bbda3342b66c36ed"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -368,7 +368,7 @@ dependencies = [
 [[package]]
 name = "boson-runtime"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/boson?branch=main#85de9c93bebfcac7e1515b59e97335af36b2fce2"
+source = "git+https://github.com/unified-field-dev/boson?branch=main#817603e002ebb4b7cca5d338bbda3342b66c36ed"
 dependencies = [
  "async-trait",
  "boson-core",
@@ -382,7 +382,7 @@ dependencies = [
 [[package]]
 name = "boson-telemetry"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/boson?branch=main#85de9c93bebfcac7e1515b59e97335af36b2fce2"
+source = "git+https://github.com/unified-field-dev/boson?branch=main#817603e002ebb4b7cca5d338bbda3342b66c36ed"
 dependencies = [
  "serde_json",
 ]
@@ -390,7 +390,7 @@ dependencies = [
 [[package]]
 name = "boson-valence-identity"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/boson-valence-identity?branch=main#d2a6794f0c393a16b82ebe2c174b2086de0534eb"
+source = "git+https://github.com/unified-field-dev/boson-valence-identity?branch=main#18e827f6465fa27b56cfcc892dfb180afdd3da36"
 dependencies = [
  "boson-core",
  "serde",
@@ -668,7 +668,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1181,7 +1181,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1597,7 +1597,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "higgs"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/higgs?branch=main#ac8927a3abf1205f5abec47ba696b89c66813f11"
+source = "git+https://github.com/unified-field-dev/higgs?branch=main#f6615815e18843848aaee942eb92454ca79955d0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1614,7 +1614,7 @@ dependencies = [
 [[package]]
 name = "higgs-core"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/higgs?branch=main#ac8927a3abf1205f5abec47ba696b89c66813f11"
+source = "git+https://github.com/unified-field-dev/higgs?branch=main#f6615815e18843848aaee942eb92454ca79955d0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1632,7 +1632,7 @@ dependencies = [
 [[package]]
 name = "higgs-host"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/higgs?branch=main#ac8927a3abf1205f5abec47ba696b89c66813f11"
+source = "git+https://github.com/unified-field-dev/higgs?branch=main#f6615815e18843848aaee942eb92454ca79955d0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1648,7 +1648,7 @@ dependencies = [
 [[package]]
 name = "higgs-identity"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/higgs?branch=main#ac8927a3abf1205f5abec47ba696b89c66813f11"
+source = "git+https://github.com/unified-field-dev/higgs?branch=main#f6615815e18843848aaee942eb92454ca79955d0"
 dependencies = [
  "async-trait",
  "serde",
@@ -2732,7 +2732,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "meson"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/meson?branch=main#328e0b633ddc91cbbea7aad5365ef661528a2297"
+source = "git+https://github.com/unified-field-dev/meson?branch=main#cd6dfd7d62d440b15012476919bc32eccb43d50c"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2805,7 +2805,7 @@ dependencies = [
 [[package]]
 name = "meson-leptos"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/meson?branch=main#328e0b633ddc91cbbea7aad5365ef661528a2297"
+source = "git+https://github.com/unified-field-dev/meson?branch=main#cd6dfd7d62d440b15012476919bc32eccb43d50c"
 dependencies = [
  "axum",
  "higgs",
@@ -3686,7 +3686,7 @@ dependencies = [
 [[package]]
 name = "photon-backend"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/photon?branch=main#4dfa1a56415c8a015d316dda8da908eae091597b"
+source = "git+https://github.com/unified-field-dev/photon?branch=main#c14d1ff237fc5a097867bc766d54a4444f9adc4a"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -3744,7 +3744,7 @@ dependencies = [
 [[package]]
 name = "photon-macros"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/photon?branch=main#4dfa1a56415c8a015d316dda8da908eae091597b"
+source = "git+https://github.com/unified-field-dev/photon?branch=main#c14d1ff237fc5a097867bc766d54a4444f9adc4a"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3755,7 +3755,7 @@ dependencies = [
 [[package]]
 name = "photon-runtime"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/photon?branch=main#4dfa1a56415c8a015d316dda8da908eae091597b"
+source = "git+https://github.com/unified-field-dev/photon?branch=main#c14d1ff237fc5a097867bc766d54a4444f9adc4a"
 dependencies = [
  "chrono",
  "futures",
@@ -3772,7 +3772,7 @@ dependencies = [
 [[package]]
 name = "photon-telemetry"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/photon?branch=main#4dfa1a56415c8a015d316dda8da908eae091597b"
+source = "git+https://github.com/unified-field-dev/photon?branch=main#c14d1ff237fc5a097867bc766d54a4444f9adc4a"
 dependencies = [
  "serde_json",
 ]
@@ -4014,7 +4014,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5744,7 +5744,7 @@ dependencies = [
 [[package]]
 name = "uf-photon"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/photon?branch=main#4dfa1a56415c8a015d316dda8da908eae091597b"
+source = "git+https://github.com/unified-field-dev/photon?branch=main#c14d1ff237fc5a097867bc766d54a4444f9adc4a"
 dependencies = [
  "photon-backend",
  "photon-macros",
@@ -5757,7 +5757,7 @@ dependencies = [
 [[package]]
 name = "uf-photon-core"
 version = "0.1.4"
-source = "git+https://github.com/unified-field-dev/photon?branch=main#4dfa1a56415c8a015d316dda8da908eae091597b"
+source = "git+https://github.com/unified-field-dev/photon?branch=main#c14d1ff237fc5a097867bc766d54a4444f9adc4a"
 dependencies = [
  "serde",
  "serde_json",
@@ -5832,7 +5832,7 @@ dependencies = [
 [[package]]
 name = "uf-quark"
 version = "0.1.3"
-source = "git+https://github.com/unified-field-dev/quark?branch=main#8f4cd00aaff350c8e718afb80ea40582f7ee971e"
+source = "git+https://github.com/unified-field-dev/quark?branch=main#9f96c681ebcc1088d2e30f9e8d0a12049a50e110"
 dependencies = [
  "inventory",
 ]
@@ -6307,7 +6307,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

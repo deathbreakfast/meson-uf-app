@@ -9,6 +9,9 @@ async function openFile(page: Page, id: string) {
 }
 
 test.describe("pw-meson-file-page", () => {
+  // Timestamp shows the viewer's zone, so pin it for exact text.
+  test.use({ timezoneId: "UTC" });
+
   test("pw-meson-file-page-breadcrumb-nav-happy", async ({ page }) => {
     const seeded = await seedAuth(page, "owner");
     const detail = await openFile(page, seeded.fixtures.owner_image_file_id);
@@ -40,6 +43,22 @@ test.describe("pw-meson-file-page", () => {
     await crumb.getByText("My Files").click();
     await expect(page).toHaveURL(/\/meson$/);
     await expect(page.getByTestId("meson-my-files")).toBeVisible();
+  });
+
+  test("pw-meson-file-page-timestamp-hover-card-happy", async ({ page }) => {
+    const seeded = await seedAuth(page, "owner");
+    const detail = await openFile(page, seeded.fixtures.owner_image_file_id);
+
+    const uploaded = detail.getByTestId("meson-detail-uploaded");
+    await expect(uploaded.locator("time")).toHaveText(
+      /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M UTC$/,
+    );
+    await uploaded.locator(".orbital-timestamp__trigger").hover();
+    const card = page.getByTestId("timestamp-card");
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId("timestamp-card-local")).toContainText("UTC");
+    await expect(card.getByTestId("timestamp-card-utc")).toContainText(/\d{4}/);
+    await expect(card.getByTestId("timestamp-card-relative")).not.toBeEmpty();
   });
 
   test("pw-meson-file-page-scanning-happy", async ({ page }) => {

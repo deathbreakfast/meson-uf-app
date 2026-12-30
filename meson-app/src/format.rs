@@ -42,19 +42,6 @@ pub fn exact_bytes(bytes: i64) -> String {
     format!("{sign}{out} {noun}")
 }
 
-/// RFC 3339 → `Oct 24, 2026, 6:42 PM UTC`; anything unparsable comes back as is.
-#[must_use]
-pub fn time_label(rfc3339: &str) -> String {
-    DateTime::parse_from_rfc3339(rfc3339).map_or_else(
-        |_| rfc3339.to_string(),
-        |t| {
-            t.with_timezone(&Utc)
-                .format("%b %-d, %Y, %-I:%M %p UTC")
-                .to_string()
-        },
-    )
-}
-
 /// Whole hours between an RFC 3339 time and `now` (0 when unparsable or in the future).
 #[must_use]
 pub fn hours_since(rfc3339: &str, now: DateTime<Utc>) -> i64 {
@@ -136,12 +123,7 @@ mod tests {
     }
 
     #[test]
-    fn times_are_utc_words() {
-        assert_eq!(
-            time_label("2026-10-24T18:42:07+00:00"),
-            "Oct 24, 2026, 6:42 PM UTC"
-        );
-        assert_eq!(time_label("not a time"), "not a time");
+    fn hours_since_counts_whole_hours() {
         let now = DateTime::parse_from_rfc3339("2026-10-24T21:00:00Z")
             .unwrap()
             .with_timezone(&Utc);
