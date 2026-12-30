@@ -20,8 +20,8 @@ use uf_product::primitives::{
 use super::banners::{Banner, Banners};
 use super::cards::{ByAppCard, HowCard, MainColumn, SideColumn, StorageSkeleton, TwoColumns};
 use super::format::{
-    copies_text, cost_stat, format_bytes, format_cost, format_count, is_stale, run_status,
-    RunStatus,
+    copies_text, cost_stat, format_bytes, format_cost, format_count, is_stale, last_run_text,
+    run_status, RunStatus,
 };
 use super::run::{run_storage_now, StorageRunInfo, JOB_NAME};
 use super::PageActions;
@@ -256,10 +256,12 @@ fn RunCard(site: SiteStorageView, run: Option<StorageRunInfo>) -> impl IntoView 
         site.measured_at,
         is_stale(&site.view.size),
         run.is_some(),
+        run.as_ref().and_then(|r| r.last_run.as_ref()),
         chrono::Utc::now(),
     );
     let (label, color) = match status {
         RunStatus::Healthy => ("Healthy".to_string(), BadgeColor::Success),
+        RunStatus::Failed => ("Failed".to_string(), BadgeColor::Danger),
         RunStatus::Failing(days) => (
             format!("Failed {} running", super::format::days_text(days)),
             BadgeColor::Danger,
@@ -278,7 +280,7 @@ fn RunCard(site: SiteStorageView, run: Option<StorageRunInfo>) -> impl IntoView 
             )}
         }
         .into_any(),
-        (RunStatus::Failing(_), Some(at)) => view! {
+        (RunStatus::Failing(_) | RunStatus::Failed, Some(at)) => view! {
             "Last good run " <Timestamp value=at /> "."
         }
         .into_any(),
@@ -287,6 +289,16 @@ fn RunCard(site: SiteStorageView, run: Option<StorageRunInfo>) -> impl IntoView 
         }
         _ => "It hasn't run yet.".into_any(),
     };
+    let chronon_run = run.as_ref().and_then(|r| r.last_run.clone()).map(|last| {
+        let text = last_run_text(&last);
+        view! {
+            <div data-testid="storage-run-last">
+                <RunRow label="Chronon's last run">
+                    <Timestamp value=last.started_at /> {format!(" · {text}")}
+                </RunRow>
+            </div>
+        }
+    });
     let message = RwSignal::new(None::<&'static str>);
     let header = match run.clone() {
         Some(info) => view! {
@@ -341,6 +353,7 @@ fn RunCard(site: SiteStorageView, run: Option<StorageRunInfo>) -> impl IntoView 
                         </RunRow>
                         {run.map(|info| view! { <RunRow label="Schedule">{info.schedule}</RunRow> })}
                         <RunRow label="Last run">{last_run}</RunRow>
+                        {chronon_run}
                         {scheduled.then(|| view! {
                             <RunRow label="Stored in">
                                 "Spectra table " <Code text="meson_storage_daily" /> ", kept 400 days"

@@ -1,6 +1,6 @@
 //! Harness-only seed endpoint for Playwright.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::http::StatusCode;
 use axum::Json;
@@ -10,6 +10,10 @@ use serde_json::json;
 use spectra::spectra_core::{EventStorageBackend, SharedEventBackend, SharedMetricsBackend};
 use spectra::{MemEventsBackend, MemMetricsBackend, SpectraRouter};
 use valence::{Model, RecordId};
+
+use meson_app::pages::storage::{
+    install_storage_run_hook, LastStorageRun, RunOutcome, StorageRunHook,
+};
 
 use crate::e2e_valence::{e2e_fixtures, e2e_system_valence, seed_fresh_files};
 use crate::gate_demos::{write_e2e_auth_kind, E2eAuthKind};
@@ -41,6 +45,69 @@ pub struct StorageSeed {
     /// Cost settings; `None` saves a row with no copies and no price.
     #[serde(default)]
     pub settings: Option<SettingsSeed>,
+    /// What the run hook reports as Chronon's last run; `None` reports none.
+    #[serde(default)]
+    pub last_run: Option<LastRunSeed>,
+}
+
+/// The last `meson.storage-daily` run the e2e run hook reports.
+#[derive(Debug, Deserialize)]
+pub struct LastRunSeed {
+    /// `succeeded` | `failed` | `running`
+    pub outcome: String,
+    /// Error text for a failed run.
+    #[serde(default)]
+    pub reason: String,
+    /// How long it ran; `None` while running.
+    #[serde(default)]
+    pub minutes: Option<i64>,
+    /// How long ago it started.
+    pub hours_ago: i64,
+}
+
+impl LastRunSeed {
+    fn into_run(self, now: chrono::DateTime<Utc>) -> LastStorageRun {
+        let outcome = match self.outcome.as_str() {
+            "failed" => RunOutcome::Failed {
+                reason: self.reason,
+            },
+            "running" => RunOutcome::Running,
+            _ => RunOutcome::Succeeded,
+        };
+        LastStorageRun {
+            started_at: now - Duration::hours(self.hours_ago),
+            duration_secs: self.minutes.map(|m| m * 60),
+            outcome,
+        }
+    }
+}
+
+/// Stand-in for a host's Chronon-backed run hook: reports whatever the last
+/// Storage seed put in [`LAST_RUN`].
+struct E2eStorageRunHook;
+
+static LAST_RUN: Mutex<Option<LastStorageRun>> = Mutex::new(None);
+
+#[async_trait::async_trait]
+impl StorageRunHook for E2eStorageRunHook {
+    fn schedule(&self) -> String {
+        "Every day at 3:00 AM".to_string()
+    }
+
+    fn chronon_href(&self) -> String {
+        "/chronon/jobs/meson.storage-daily".to_string()
+    }
+
+    async fn run_now(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn last_run(&self) -> Result<Option<LastStorageRun>, String> {
+        LAST_RUN
+            .lock()
+            .map(|run| run.clone())
+            .map_err(|e| e.to_string())
+    }
 }
 
 /// One daily run: every row shares its `ds`, `measured_at` and `run_id`.
@@ -85,7 +152,7 @@ static STORAGE_EVENTS: OnceLock<Arc<MemEventsBackend>> = OnceLock::new();
 const STORAGE_TABLE: &str = "meson_storage_daily";
 
 /// Install the process-wide Spectra router (mem backend) the Storage page
-/// reads, and make the site owner a Gauge Super User so the settings row's
+/// reads and the stand-in run hook, and make the site owner a Gauge Super User so the settings row's
 /// `StorageAdmin` write rule lets them save.
 pub async fn init_e2e_storage() {
     let events = Arc::new(MemEventsBackend::new());
@@ -95,6 +162,7 @@ pub async fn init_e2e_storage() {
     );
     SpectraRouter::set_global(Arc::new(router));
     let _ = STORAGE_EVENTS.set(events);
+    let _ = install_storage_run_hook(Arc::new(E2eStorageRunHook));
 
     let system = e2e_system_valence();
     let ensured = gauge::super_user::ensure_super_user_group(&system)
@@ -127,6 +195,10 @@ async fn seed_storage(seed: StorageSeed) -> anyhow::Result<()> {
         .get()
         .ok_or_else(|| anyhow::anyhow!("init_e2e_storage must run first"))?;
     let now = Utc::now();
+    *LAST_RUN
+        .lock()
+        .map_err(|e| anyhow::anyhow!("last run lock: {e}"))? =
+        seed.last_run.map(|run| run.into_run(now));
     // Empty the table: drop every row older than a year from now.
     events
         .prune_before(STORAGE_TABLE, now + Duration::days(365), u32::MAX)

@@ -3,6 +3,7 @@
 
 use chrono::{DateTime, Utc};
 
+use super::run::{LastStorageRun, RunOutcome};
 use crate::server::MyFileRow;
 use crate::storage::settings::{StorageSettings, DEFAULT_CURRENCY};
 use crate::storage::view::{
@@ -247,8 +248,10 @@ pub fn parse_copies(text: &str) -> Result<i64, &'static str> {
 /// The daily run's status on the Everyone tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunStatus {
-    /// The last run is under 36 hours old.
+    /// The last run worked, or the snapshot is under 36 hours old.
     Healthy,
+    /// Chronon says the last run failed; the snapshot is still recent.
+    Failed,
     /// The last good run is this many days old.
     Failing(i64),
     /// Chronon is wired, but no run has written a snapshot yet.
@@ -257,19 +260,52 @@ pub enum RunStatus {
     NotScheduled,
 }
 
-/// Status from the snapshot age and whether the host installed a run hook.
+/// Status from the last run Chronon reported, else from the snapshot age and
+/// whether the host installed a run hook.
 #[must_use]
 pub fn run_status(
     measured_at: Option<DateTime<Utc>>,
     stale: bool,
     hook_installed: bool,
+    last_run: Option<&LastStorageRun>,
     now: DateTime<Utc>,
 ) -> RunStatus {
-    match measured_at {
-        Some(at) if stale => RunStatus::Failing(days_old(at, now)),
-        Some(_) => RunStatus::Healthy,
-        None if hook_installed => RunStatus::NotRunYet,
-        None => RunStatus::NotScheduled,
+    match (last_run.map(|r| &r.outcome), measured_at) {
+        (Some(RunOutcome::Failed { .. }), Some(at)) if stale => {
+            RunStatus::Failing(days_old(at, now))
+        }
+        (Some(RunOutcome::Failed { .. }), _) => RunStatus::Failed,
+        (Some(RunOutcome::Succeeded), _) => RunStatus::Healthy,
+        (_, Some(at)) if stale => RunStatus::Failing(days_old(at, now)),
+        (_, Some(_)) => RunStatus::Healthy,
+        (_, None) if hook_installed => RunStatus::NotRunYet,
+        (_, None) => RunStatus::NotScheduled,
+    }
+}
+
+/// `under a minute`, `4 min`, `2 h 5 min`.
+#[must_use]
+pub fn duration_text(secs: i64) -> String {
+    let minutes = secs.max(0) / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "under a minute".to_string(),
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
+/// The last run in words: `finished in 2 min`, `running now`,
+/// `failed after 4 min: storage didn't list bucket uploads`.
+#[must_use]
+pub fn last_run_text(run: &LastStorageRun) -> String {
+    let took = run.duration_secs.map(duration_text);
+    match (&run.outcome, took) {
+        (RunOutcome::Running, _) => "running now".to_string(),
+        (RunOutcome::Succeeded, Some(took)) => format!("finished in {took}"),
+        (RunOutcome::Succeeded, None) => "finished".to_string(),
+        (RunOutcome::Failed { reason }, Some(took)) => format!("failed after {took}: {reason}"),
+        (RunOutcome::Failed { reason }, None) => format!("failed: {reason}"),
     }
 }
 
@@ -503,11 +539,99 @@ mod tests {
         let now = Utc::now();
         let fresh = Some(now - Duration::hours(5));
         let old = Some(now - Duration::hours(80));
-        assert_eq!(run_status(fresh, false, false, now), RunStatus::Healthy);
-        assert_eq!(run_status(old, true, false, now), RunStatus::Failing(3));
-        assert_eq!(run_status(None, false, true, now), RunStatus::NotRunYet);
-        assert_eq!(run_status(None, false, false, now), RunStatus::NotScheduled);
+        assert_eq!(
+            run_status(fresh, false, false, None, now),
+            RunStatus::Healthy
+        );
+        assert_eq!(
+            run_status(old, true, false, None, now),
+            RunStatus::Failing(3)
+        );
+        assert_eq!(
+            run_status(None, false, true, None, now),
+            RunStatus::NotRunYet
+        );
+        assert_eq!(
+            run_status(None, false, false, None, now),
+            RunStatus::NotScheduled
+        );
         assert_eq!(days_old(now - Duration::hours(40), now), 1);
+    }
+
+    fn last(outcome: RunOutcome, duration_secs: Option<i64>) -> LastStorageRun {
+        LastStorageRun {
+            started_at: Utc::now(),
+            duration_secs,
+            outcome,
+        }
+    }
+
+    fn failed() -> RunOutcome {
+        RunOutcome::Failed {
+            reason: "storage didn't list bucket uploads".into(),
+        }
+    }
+
+    #[test]
+    fn run_status_prefers_chronon_outcome() {
+        let now = Utc::now();
+        let fresh = Some(now - Duration::hours(5));
+        let old = Some(now - Duration::hours(80));
+        let failed_run = last(failed(), Some(240));
+        let ok_run = last(RunOutcome::Succeeded, Some(90));
+        let running = last(RunOutcome::Running, None);
+        assert_eq!(
+            run_status(fresh, false, true, Some(&failed_run), now),
+            RunStatus::Failed
+        );
+        assert_eq!(
+            run_status(None, false, true, Some(&failed_run), now),
+            RunStatus::Failed
+        );
+        assert_eq!(
+            run_status(old, true, true, Some(&failed_run), now),
+            RunStatus::Failing(3)
+        );
+        assert_eq!(
+            run_status(old, true, true, Some(&ok_run), now),
+            RunStatus::Healthy
+        );
+        assert_eq!(
+            run_status(old, true, true, Some(&running), now),
+            RunStatus::Failing(3)
+        );
+        assert_eq!(
+            run_status(None, false, true, Some(&running), now),
+            RunStatus::NotRunYet
+        );
+    }
+
+    #[test]
+    fn last_run_in_words() {
+        assert_eq!(
+            last_run_text(&last(failed(), Some(240))),
+            "failed after 4 min: storage didn't list bucket uploads"
+        );
+        assert_eq!(
+            last_run_text(&last(failed(), None)),
+            "failed: storage didn't list bucket uploads"
+        );
+        assert_eq!(
+            last_run_text(&last(RunOutcome::Succeeded, Some(125))),
+            "finished in 2 min"
+        );
+        assert_eq!(
+            last_run_text(&last(RunOutcome::Succeeded, None)),
+            "finished"
+        );
+        assert_eq!(
+            last_run_text(&last(RunOutcome::Running, None)),
+            "running now"
+        );
+        assert_eq!(duration_text(30), "under a minute");
+        assert_eq!(duration_text(3_600), "1 h");
+        assert_eq!(duration_text(7_500), "2 h 5 min");
+        assert_eq!(duration_text(-5), "under a minute");
     }
 
     #[test]

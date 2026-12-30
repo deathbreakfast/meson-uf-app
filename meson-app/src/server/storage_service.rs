@@ -300,6 +300,40 @@ mod tests {
         assert_eq!(site.map(|u| u.files), Some(0));
     }
 
+    async fn seed_file(system: &Valence, id: &str, owner: &str, size: i64) {
+        use meson::generated::{E2eMesonFile, FileFileStatus};
+        let row = E2eMesonFile::new(
+            format!("{id}.dat"),
+            "dat".into(),
+            "application/octet-stream".into(),
+            size,
+            format!("{id}.dat"),
+            FileFileStatus::Available,
+            RecordId::new("user", owner),
+            now(),
+            None,
+        )
+        .expect("E2eMesonFile::new");
+        E2eMesonFile::upsert(id, row, system, valence::use_!(r"**Test:** Fixture **File** save so the live storage total tests have files to add up. CI and developers running the suite only."))
+            .await
+            .expect("upsert file");
+    }
+
+    #[tokio::test]
+    async fn live_view_counts_only_own_files() {
+        let system = setup_valence().await;
+        let (router, _) = mem_router();
+        seed_file(&system, "mine-1", "u1", 3_000).await;
+        seed_file(&system, "mine-2", "u1", 2_000).await;
+        seed_file(&system, "theirs", "u2", 9_000).await;
+        let view = my_storage(Some(&router), &as_user(&system), &user(), now())
+            .await
+            .expect("view");
+        assert_eq!(view.size, SizeSource::Live);
+        assert_eq!(view.totals.files, 2);
+        assert_eq!(view.totals.bytes, 5_000);
+    }
+
     #[tokio::test]
     async fn no_router_is_down() {
         let system = setup_valence().await;

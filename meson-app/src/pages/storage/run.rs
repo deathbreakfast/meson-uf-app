@@ -4,9 +4,12 @@
 //! Meson-app doesn't depend on Chronon. A host that schedules the
 //! `meson.storage-daily` job installs a [`StorageRunHook`] at boot with
 //! [`install_storage_run_hook`]; the run card then shows the schedule, Run now
-//! and Open in Chronon. Without a hook the card shows what the snapshot alone
-//! says.
+//! and Open in Chronon. When the hook also reports the last run
+//! ([`StorageRunHook::last_run`]), the card shows its real outcome, how long
+//! it took and why it failed. Without a hook the card shows what the snapshot
+//! alone says.
 
+use chrono::{DateTime, Utc};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +23,33 @@ pub struct StorageRunInfo {
     pub schedule: String,
     /// Where the job lives in Chronon's UI.
     pub chronon_href: String,
+    /// The newest run Chronon knows about, when the hook reports one.
+    pub last_run: Option<LastStorageRun>,
+}
+
+/// How the newest run of the daily storage job ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RunOutcome {
+    /// It finished and wrote a snapshot.
+    Succeeded,
+    /// It's still going.
+    Running,
+    /// It stopped with an error.
+    Failed {
+        /// Chronon's error text (`storage didn't list bucket uploads`).
+        reason: String,
+    },
+}
+
+/// The newest run of the daily storage job, as Chronon recorded it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastStorageRun {
+    /// When the run started.
+    pub started_at: DateTime<Utc>,
+    /// How long it ran, in seconds; `None` while it's still running.
+    pub duration_secs: Option<i64>,
+    /// How it ended.
+    pub outcome: RunOutcome,
 }
 
 /// Host-side link to the Chronon job that writes `meson_storage_daily`.
@@ -36,6 +66,18 @@ pub trait StorageRunHook: Send + Sync {
     ///
     /// A sentence saying why the run couldn't start.
     async fn run_now(&self) -> Result<(), String>;
+    /// The newest run of the job, or `None` before the first one.
+    ///
+    /// The default reports nothing, and the card falls back to the
+    /// snapshot's age.
+    ///
+    /// # Errors
+    ///
+    /// A sentence saying why Chronon couldn't be read. The card then falls
+    /// back to the snapshot's age.
+    async fn last_run(&self) -> Result<Option<LastStorageRun>, String> {
+        Ok(None)
+    }
 }
 
 #[cfg(feature = "ssr")]
@@ -76,9 +118,20 @@ pub async fn get_storage_run() -> Result<Option<StorageRunInfo>, ServerFnError> 
     #[cfg(feature = "ssr")]
     {
         require_storage_admin().await?;
-        Ok(HOOK.get().map(|hook| StorageRunInfo {
+        let Some(hook) = HOOK.get() else {
+            return Ok(None);
+        };
+        let last_run = match hook.last_run().await {
+            Ok(run) => run,
+            Err(e) => {
+                tracing::warn!(error = %e, job = JOB_NAME, "storage run status unavailable");
+                None
+            }
+        };
+        Ok(Some(StorageRunInfo {
             schedule: hook.schedule(),
             chronon_href: hook.chronon_href(),
+            last_run,
         }))
     }
     #[cfg(not(feature = "ssr"))]

@@ -38,7 +38,9 @@ use format::{
     change_over_history, cost_stat, format_bytes, format_change, format_count, quarantined_files,
     with_live_sizes,
 };
-pub use run::{get_storage_run, run_storage_now, StorageRunInfo, JOB_NAME};
+pub use run::{
+    get_storage_run, run_storage_now, LastStorageRun, RunOutcome, StorageRunInfo, JOB_NAME,
+};
 #[cfg(feature = "ssr")]
 pub use run::{install_storage_run_hook, StorageRunHook};
 use settings::SettingsDialog;
