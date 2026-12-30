@@ -84,6 +84,75 @@ fn peer_rid() -> RecordId {
     RecordId::new("user", "peer")
 }
 
+/// Owns the [`BULK_FILES`] rows the My Files list specs page through.
+fn bulk_rid() -> RecordId {
+    RecordId::new("user", "bulk")
+}
+
+/// Files the `bulk` user has, half in each of the two fixture File tables.
+pub const BULK_FILES: usize = 2_600;
+
+/// Name prefixes the bulk rows cycle through; a quarter are `receipt-…`.
+const BULK_PREFIXES: [&str; 4] = ["receipt", "invoice", "photo", "notes"];
+
+/// `(mime, extension)` the bulk rows cycle through.
+const BULK_TYPES: [(&str, &str); 5] = [
+    ("image/png", "png"),
+    ("application/pdf", "pdf"),
+    ("text/plain", "txt"),
+    ("image/jpeg", "jpg"),
+    ("text/csv", "csv"),
+];
+
+/// Seed the `bulk` user's [`BULK_FILES`] rows once per process.
+///
+/// Row `i` lives in `e2e_meson_file` when `i` is even and `e2e_meson_owned_file`
+/// when odd, is named `<prefix>-<i>.<ext>`, claims a size spread up to 50 MB,
+/// was uploaded `i` hours after 2026-01-01, and is quarantined when
+/// `i % 100 == 0`, still scanning when `i % 100 == 50`, otherwise clean. Every
+/// row shares one stored blob.
+pub async fn seed_bulk_files() {
+    static DONE: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+    DONE.get_or_init(|| async {
+        let system = e2e_system_valence();
+        let start = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .expect("bulk start time")
+            .with_timezone(&Utc);
+        for i in 0..BULK_FILES {
+            let n = i64::try_from(i).expect("bulk index fits i64");
+            let (mime, ext) = BULK_TYPES[i % BULK_TYPES.len()];
+            let name = format!("{}-{i:04}.{ext}", BULK_PREFIXES[i % BULK_PREFIXES.len()]);
+            let id = format!("bulk-{i:04}");
+            let status = match i % 100 {
+                0 => FileFileStatus::Quarantined,
+                50 => FileFileStatus::PendingVirusScan,
+                _ => FileFileStatus::Available,
+            };
+            let spec = SeedSpec {
+                size_bytes: Some((n * 7_919_993) % 50_000_000 + 1_000),
+                status: status.clone(),
+                uploaded_at: start + Duration::hours(n),
+                scanned_at: (status != FileFileStatus::PendingVirusScan)
+                    .then(|| start + Duration::hours(n)),
+                ..SeedSpec::available(
+                    &id,
+                    bulk_rid(),
+                    &name,
+                    mime,
+                    "bulk-shared.bin",
+                    E2E_TEXT_BYTES,
+                )
+            };
+            if i % 2 == 0 {
+                seed_file(&system, spec).await;
+            } else {
+                seed_owned_file(&system, spec).await;
+            }
+        }
+    })
+    .await;
+}
+
 /// One fixture row.
 struct SeedSpec<'a> {
     id: &'a str,
