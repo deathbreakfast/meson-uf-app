@@ -21,6 +21,14 @@ type Settings = {
   price_per_gb_month: number | null;
 } | null;
 
+/** Chronon's last run, as the e2e host's run hook reports it. */
+type LastRun = {
+  outcome: "succeeded" | "failed" | "running";
+  reason?: string;
+  minutes?: number;
+  hours_ago: number;
+};
+
 /** One daily run: site rows, the `owner` member's rows and two other owners. */
 function run(
   runId: string,
@@ -63,9 +71,10 @@ async function seedStorage(
   partitions: Partition[],
   settings: Settings,
   fresh: FreshKind[] = [],
+  lastRun: LastRun | null = null,
 ): Promise<Partial<Record<FreshKind, string>>> {
   const res = await page.request.post("/api/test/seed-data", {
-    data: { auth, storage: { partitions, settings }, fresh },
+    data: { auth, storage: { partitions, settings, last_run: lastRun }, fresh },
   });
   expect(res.ok()).toBeTruthy();
   return (await res.json()).fresh;
@@ -240,7 +249,11 @@ test.describe("pw-storage", () => {
   });
 
   test("storage-site-owner-everyone-and-settings-happy", async ({ page }) => {
-    await seedStorage(page, "site_owner", [run("r1", 3, { ownerBytes: 18.4 * GB })], null);
+    await seedStorage(page, "site_owner", [run("r1", 3, { ownerBytes: 18.4 * GB })], null, [], {
+      outcome: "succeeded",
+      minutes: 2,
+      hours_ago: 3,
+    });
     await openStorage(page, "?view=everyone");
 
     const everyone = page.getByTestId("storage-everyone");
@@ -255,6 +268,7 @@ test.describe("pw-storage", () => {
     await expect(page.getByTestId("storage-by-person")).toContainText("backup-bot");
     await expect(page.getByTestId("storage-run-card")).toHaveAttribute("data-status", "Healthy");
     await expect(page.getByTestId("storage-run-card")).toContainText("meson.storage-daily");
+    await expect(page.getByTestId("storage-run-last")).toContainText("finished in 2 min");
 
     await page.getByTestId("storage-change-settings").click();
     const dialog = page.getByTestId("storage-settings-dialog");
@@ -276,6 +290,25 @@ test.describe("pw-storage", () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId("storage-site-stat-cost")).toContainText("$28.43");
     await expect(page.getByTestId("storage-banner-size-only")).toHaveCount(0);
+  });
+
+  test("storage-run-card-failed-run-sad", async ({ page }) => {
+    await seedStorage(page, "site_owner", [run("r1", 3, { ownerBytes: 18.4 * GB })], null, [], {
+      outcome: "failed",
+      reason: "storage didn't list bucket uploads",
+      minutes: 4,
+      hours_ago: 1,
+    });
+    await openStorage(page, "?view=everyone");
+
+    const card = page.getByTestId("storage-run-card");
+    await expect(card).toHaveAttribute("data-status", "Failed");
+    await expect(page.getByTestId("storage-run-last")).toContainText(
+      "failed after 4 min: storage didn't list bucket uploads",
+    );
+    // The snapshot is still recent, so the card names it as the last good run.
+    await expect(card).toContainText("Last good run");
+    await expect(page.getByTestId("storage-run-now")).toBeVisible();
   });
 
   test("storage-member-everyone-link-denied-sad", async ({ page }) => {
