@@ -4,11 +4,11 @@
 use leptos::prelude::*;
 use uf_product::primitives::{
     Button, ButtonAppearance, Flex, MessageBar, MessageBarActions, MessageBarBody,
-    MessageBarIntent, MessageBarLayout, MessageBarTitle,
+    MessageBarIntent, MessageBarLayout, MessageBarTitle, Timestamp,
 };
 
 use super::format::{days_old, days_text, files_text};
-use super::{PageActions, StorageTime};
+use super::PageActions;
 use crate::storage::view::{CopiesSource, HistoryState, PriceSource, SizeSource, StorageView};
 
 /// The banners for `view`. `site` is true on the Everyone tab, which draws
@@ -45,7 +45,7 @@ pub(super) fn Banners(view: StorageView, actions: PageActions, site: bool) -> im
                         title=title
                         action=action
                     >
-                        "These numbers are from " <StorageTime at=measured_at />
+                        "These numbers are from " <Timestamp value=measured_at />
                         "; files added since aren't counted. Site owners have been told."
                     </Banner>
                 }

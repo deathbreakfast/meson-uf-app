@@ -6,7 +6,9 @@
 mod common;
 
 use common::{as_user, owner_rid, peer_rid, seed_file, setup_valence, OWNER_USER_ID};
-use meson_app::server::{get_file_for_user, list_files_for_user, preview_file_for_user};
+use meson_app::server::{
+    biggest_files_for_user, get_file_for_user, list_files_for_user, preview_file_for_user,
+};
 
 /// Owner can fetch their own file by id.
 #[tokio::test]
@@ -120,4 +122,43 @@ async fn meson_app_preview_file_for_user_size_guard_sad() {
         .expect("oversized metadata answers before blob fetch");
     assert_eq!(preview.mode, meson_app::server::PreviewMode::TooBig);
     assert!(preview.content.is_empty());
+}
+
+/// Biggest files come back largest first, capped at the limit, and only the owner's.
+#[tokio::test]
+async fn meson_app_biggest_files_for_user_sorted_and_scoped_happy() {
+    let system = setup_valence().await;
+    for (id, name, size) in [
+        ("b1", "small.png", 10),
+        ("b2", "big.png", 3000),
+        ("b3", "mid.png", 200),
+    ] {
+        seed_file(
+            &system,
+            id,
+            owner_rid(),
+            name,
+            "image/png",
+            &format!("{id}.png"),
+            size,
+        )
+        .await;
+    }
+    seed_file(
+        &system,
+        "b4",
+        peer_rid(),
+        "peer-huge.png",
+        "image/png",
+        "b4.png",
+        99_999,
+    )
+    .await;
+    let session = as_user(&system, OWNER_USER_ID);
+
+    let rows = biggest_files_for_user(&session, owner_rid(), 2)
+        .await
+        .expect("biggest page");
+    let names: Vec<&str> = rows.iter().map(|r| r.file_name.as_str()).collect();
+    assert_eq!(names, ["big.png", "mid.png"]);
 }

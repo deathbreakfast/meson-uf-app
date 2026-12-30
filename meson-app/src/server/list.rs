@@ -65,3 +65,28 @@ pub async fn list_my_files() -> Result<Vec<MyFileRow>, ServerFnError> {
 pub fn subscribe_list_my_files(_on_event: impl Fn() + Send + Sync + 'static) -> RwSignal<u64> {
     RwSignal::new(0u64)
 }
+
+/// The member's biggest files, largest first (up to `limit`, at most 50).
+///
+/// Reads one size-sorted page, so Storage doesn't load every file to find them.
+/// Refetches with [`subscribe_list_my_files`] like [`list_my_files`].
+#[uf_product_macros::server]
+pub async fn list_my_biggest_files(limit: u32) -> Result<Vec<MyFileRow>, ServerFnError> {
+    #[cfg(feature = "ssr")]
+    {
+        use super::helpers::{session_user_record_id, session_valence_from_ctx, MesonAppError};
+        use super::service::biggest_files_for_user;
+
+        let ctx = higgs::Higgs::from_request().await?;
+        let v = session_valence_from_ctx(&ctx).map_err(MesonAppError::into_server_fn)?;
+        let user_rid = session_user_record_id(&ctx).map_err(MesonAppError::into_server_fn)?;
+        biggest_files_for_user(&v, user_rid, limit.clamp(1, 50))
+            .await
+            .map_err(MesonAppError::into_server_fn)
+    }
+    #[cfg(not(feature = "ssr"))]
+    {
+        let _ = limit;
+        Err(ServerFnError::new("ssr required"))
+    }
+}

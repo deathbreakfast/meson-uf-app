@@ -14,13 +14,11 @@ use uf_product::primitives::{
     Badge, BadgeAppearance, BadgeColor, BadgeSize, Button, ButtonAppearance, Card, CardContent,
     CardHeader, CardHeaderAction, CardHeaderDescription, DataRecord, DataTable, DataTableColumnDef,
     DataTableLocale, DataTableRowModel, DataTableToolbarConfig, DataValue, Flex, Link,
-    MessageBarIntent, PagingMode,
+    MessageBarIntent, PagingMode, Timestamp,
 };
 
 use super::banners::{Banner, Banners};
-use super::cards::{
-    ByAppCard, HowCard, MainColumn, SideColumn, StorageSkeleton, StorageTime, TwoColumns,
-};
+use super::cards::{ByAppCard, HowCard, MainColumn, SideColumn, StorageSkeleton, TwoColumns};
 use super::format::{
     copies_text, cost_stat, format_bytes, format_cost, format_count, is_stale, run_status,
     RunStatus,
@@ -87,7 +85,7 @@ fn everyone_view(
                 intent=MessageBarIntent::Error
                 title=title
             >
-                "Everyone sees the numbers from " <StorageTime at=measured_at /> " until a run works."
+                "Everyone sees the numbers from " <Timestamp value=measured_at /> " until a run works."
                 {chronon.map(|href| view! {
                     " " <Link href=href>"Open the run in Chronon"</Link>
                 })}
@@ -272,7 +270,7 @@ fn RunCard(site: SiteStorageView, run: Option<StorageRunInfo>) -> impl IntoView 
     let apps = site.view.by_app.len();
     let last_run = match (status, site.measured_at) {
         (RunStatus::Healthy, Some(at)) => view! {
-            <StorageTime at=at />
+            <Timestamp value=at />
             {format!(
                 " · {} in {}",
                 super::format::files_text(site.view.totals.files),
@@ -281,7 +279,7 @@ fn RunCard(site: SiteStorageView, run: Option<StorageRunInfo>) -> impl IntoView 
         }
         .into_any(),
         (RunStatus::Failing(_), Some(at)) => view! {
-            "Last good run " <StorageTime at=at /> "."
+            "Last good run " <Timestamp value=at /> "."
         }
         .into_any(),
         (RunStatus::NotScheduled, _) => {

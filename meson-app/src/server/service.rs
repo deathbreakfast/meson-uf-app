@@ -4,8 +4,8 @@
 //! session user, so foreign and missing ids land on the same not-found path.
 
 use meson::generated::{FileFields, FileQueryAll};
-use meson::{get_by_id, preview_kind, PreviewKind};
-use valence::{RecordId, RecordPredicate, Valence};
+use meson::{get_by_id, preview_kind, FilePageQuery, FileSortField, PreviewKind};
+use valence::{RecordId, RecordPredicate, SortDirection, Valence};
 
 use super::helpers::{exceeds_preview_limit, not_found_error, MesonAppError, MAX_PREVIEW_BYTES};
 use super::list::MyFileRow;
@@ -47,6 +47,27 @@ pub async fn list_files_for_user(
                 .ok()
         })
         .collect())
+}
+
+/// The `limit` biggest files `user_rid` uploaded, largest first.
+///
+/// Reads one size-sorted page instead of listing every file.
+pub async fn biggest_files_for_user(
+    v: &Valence,
+    user_rid: RecordId,
+    limit: u32,
+) -> Result<Vec<MyFileRow>, MesonAppError> {
+    let mut query = FilePageQuery::new(user_rid);
+    query.limit = limit;
+    query.sort = FileSortField::Size;
+    query.direction = SortDirection::Desc;
+    let page = FileQueryAll::page(v, valence::use_!(r"When you open **Storage**, we load **your biggest files**: each file's **name, type, size, scan status, upload time** and the **app that stored it**, largest first. Only files **you uploaded** are requested. They are **shown to you** in the Biggest files card, and nobody else sees them there."), query)
+        .await
+        .map_err(|e| MesonAppError::io_source("list biggest files failed", e))?;
+    page.rows
+        .iter()
+        .map(row_from_file)
+        .collect::<Result<Vec<_>, _>>()
 }
 
 /// Get one owned file metadata row; foreign ids collapse to `not_found`.

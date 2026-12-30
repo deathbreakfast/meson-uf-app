@@ -14,13 +14,13 @@ use uf_product::primitives::{
     BreadcrumbButton, BreadcrumbDivider, BreadcrumbItem, Breakpoint, Button, ButtonAppearance,
     Flex, FlexAlign, FlexJustify, FlexWrap, Grid, GridConfig, GridItem, GridItemConfig, Link,
     MessageBar, MessageBarActions, MessageBarBody, MessageBarIntent, MessageBarLayout,
-    MessageBarTitle, Skeleton, SkeletonItem,
+    MessageBarTitle, Skeleton, SkeletonItem, Timestamp,
 };
 
 use crate::components::{
     classify, DeleteDialog, DeleteTarget, ErrorBar, ErrorKind, NotInYourFiles,
 };
-use crate::format::{exact_bytes, hours_since, size_label, storage_label, time_label, type_label};
+use crate::format::{exact_bytes, hours_since, size_label, storage_label, type_label};
 use crate::server::{
     download_my_file, get_my_file, get_my_file_preview, subscribe_list_my_files, DownloadPayload,
     FilePreviewPayload, MyFileDetail,
@@ -447,12 +447,12 @@ fn DetailsCard(detail: MyFileDetail, scan: Scan) -> impl IntoView {
                             <Caption1>{format!("({})", exact_bytes(file.size_bytes))}</Caption1>
                         </DetailRow>
                         <DetailRow label="Uploaded" key="uploaded">
-                            <time datetime=uploaded.clone()>{time_label(&uploaded)}</time>
+                            <Timestamp value=uploaded.clone() />
                         </DetailRow>
                         <DetailRow label="Virus scan" key="scan">
                             {scan_text}
                             {checked.map(|at| view! {
-                                " · Checked " <time datetime=at.clone()>{time_label(&at)}</time>
+                                " · Checked " <Timestamp value=at.clone() />
                             })}
                         </DetailRow>
                         {storage.map(|text| view! {
