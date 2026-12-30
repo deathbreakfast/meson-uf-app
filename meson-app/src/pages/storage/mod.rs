@@ -24,7 +24,7 @@ use uf_product::primitives::{Flex, Tab, TabList};
 
 use crate::components::ErrorBar;
 use crate::server::{
-    get_my_storage, get_site_storage, list_my_biggest_files, list_my_files, MyFileRow,
+    get_my_storage, get_site_storage, list_all_my_files, list_my_biggest_files, MyFileRow,
 };
 use crate::storage::view::{HistoryState, PriceSource, SizeSource, StorageView};
 
@@ -115,7 +115,7 @@ pub fn StoragePage() -> impl IntoView {
     });
 
     let my_res = Resource::new(move || refresh.get(), |_| get_my_storage());
-    let files_res = Resource::new(move || refresh.get(), |_| list_my_files());
+    let files_res = Resource::new(move || refresh.get(), |_| list_all_my_files());
     let biggest_res = Resource::new(
         move || refresh.get(),
         |_| list_my_biggest_files(u32::try_from(BIGGEST_FILES).unwrap_or(5)),

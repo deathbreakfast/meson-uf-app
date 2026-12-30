@@ -50,7 +50,7 @@ pub fn file_storage(size_bytes: i64, settings: &StorageSettings) -> FileStorage 
 
 /// Read one owned File metadata row.
 ///
-/// Pair with [`super::list::subscribe_list_my_files`] so detail refetches when
+/// Pair with [`super::list::subscribe_list_all_my_files`] so detail refetches when
 /// Photon publishes `meson.file.updated` (same topic / WS as the list).
 #[uf_product_macros::server]
 pub async fn get_my_file(id: String) -> Result<MyFileDetail, ServerFnError> {

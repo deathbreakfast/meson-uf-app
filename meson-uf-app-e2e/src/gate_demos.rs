@@ -17,6 +17,12 @@ pub const E2E_UNVERIFIED_USER: &str = "user:unverified";
 /// Holds `StorageAdmin`.
 #[cfg(feature = "ssr")]
 pub const E2E_SITE_OWNER_USER: &str = "user:siteowner";
+/// Owns the 2,600 files the My Files list specs page through.
+#[cfg(feature = "ssr")]
+pub const E2E_BULK_USER: &str = "user:bulk";
+/// Has no files at all.
+#[cfg(feature = "ssr")]
+pub const E2E_EMPTY_USER: &str = "user:empty";
 /// Not a `table:id` shape — `RecordId::parse` rejects it, so any handler
 /// calling `session_user_record_id` fails with a real `auth:` error.
 #[cfg(feature = "ssr")]
@@ -38,6 +44,10 @@ pub enum E2eAuthKind {
     BrokenSession,
     /// A site owner: holds `StorageAdmin` (Everyone tab, cost settings).
     SiteOwner,
+    /// Owns 2,600 files (seeded with `bulk: true`).
+    Bulk,
+    /// Signed in with no files.
+    Empty,
 }
 
 impl E2eAuthKind {
@@ -49,6 +59,8 @@ impl E2eAuthKind {
             Self::Unverified => "unverified",
             Self::BrokenSession => "broken_session",
             Self::SiteOwner => "site_owner",
+            Self::Bulk => "bulk",
+            Self::Empty => "empty",
         }
     }
 
@@ -59,6 +71,8 @@ impl E2eAuthKind {
             "unverified" | "authenticated_unverified" => Self::Unverified,
             "broken_session" => Self::BrokenSession,
             "site_owner" => Self::SiteOwner,
+            "bulk" => Self::Bulk,
+            "empty" => Self::Empty,
             _ => Self::Anonymous,
         }
     }
@@ -72,6 +86,8 @@ impl E2eAuthKind {
             Self::Unverified => Some(E2E_UNVERIFIED_USER),
             Self::BrokenSession => Some(E2E_BROKEN_SESSION_USER),
             Self::SiteOwner => Some(E2E_SITE_OWNER_USER),
+            Self::Bulk => Some(E2E_BULK_USER),
+            Self::Empty => Some(E2E_EMPTY_USER),
         }
     }
 
@@ -106,6 +122,22 @@ impl E2eAuthKind {
                 user_id: "siteowner".into(),
                 email: Some("siteowner@example.com".into()),
                 display_name: Some("Site Owner".into()),
+                avatar_url: None,
+                roles: vec!["user".into()],
+                email_verified: true,
+            }),
+            Self::Bulk => AuthSession::Authenticated(AuthenticatedUser {
+                user_id: "bulk".into(),
+                email: Some("bulk@example.com".into()),
+                display_name: Some("Bulk".into()),
+                avatar_url: None,
+                roles: vec!["user".into()],
+                email_verified: true,
+            }),
+            Self::Empty => AuthSession::Authenticated(AuthenticatedUser {
+                user_id: "empty".into(),
+                email: Some("empty@example.com".into()),
+                display_name: Some("Empty".into()),
                 avatar_url: None,
                 roles: vec!["user".into()],
                 email_verified: true,

@@ -15,12 +15,15 @@ use meson_app::pages::storage::{
     install_storage_run_hook, LastStorageRun, RunOutcome, StorageRunHook,
 };
 
-use crate::e2e_valence::{e2e_fixtures, e2e_system_valence, seed_fresh_files};
+use crate::e2e_valence::{
+    e2e_fixtures, e2e_system_valence, seed_bulk_files, seed_fresh_files, BULK_FILES,
+};
 use crate::gate_demos::{write_e2e_auth_kind, E2eAuthKind};
 
 #[derive(Debug, Deserialize)]
 pub struct SeedRequest {
     /// `anonymous` | `owner` | `peer` | `unverified` | `broken_session` | `site_owner`
+    /// | `bulk` | `empty`
     #[serde(default = "default_auth")]
     pub auth: String,
     /// Replaces the `meson_storage_daily` rows and the cost settings when set.
@@ -30,6 +33,9 @@ pub struct SeedRequest {
     /// `scanning` | `big` | `big-keep`.
     #[serde(default)]
     pub fresh: Vec<String>,
+    /// Give the `bulk` user its 2,600 files (once per process).
+    #[serde(default)]
+    pub bulk: bool,
 }
 
 fn default_auth() -> String {
@@ -263,6 +269,10 @@ pub async fn seed_data(
         })?;
     }
 
+    if body.bulk {
+        seed_bulk_files().await;
+    }
+
     let fixtures = e2e_fixtures();
     let fresh: serde_json::Map<String, serde_json::Value> = seed_fresh_files(&body.fresh)
         .await
@@ -284,5 +294,6 @@ pub async fn seed_data(
             "owner_pdf_file_id": fixtures.owner_pdf_file_id,
         },
         "fresh": fresh,
+        "bulk_files": BULK_FILES,
     })))
 }

@@ -18,11 +18,11 @@ use uf_product::primitives::{
 };
 
 use crate::components::{
-    classify, DeleteDialog, DeleteTarget, ErrorBar, ErrorKind, NotInYourFiles,
+    classify, save_download, DeleteDialog, DeleteTarget, ErrorBar, ErrorKind, NotInYourFiles,
 };
 use crate::format::{exact_bytes, hours_since, size_label, storage_label, type_label};
 use crate::server::{
-    download_my_file, get_my_file, get_my_file_preview, subscribe_list_my_files, DownloadPayload,
+    download_my_file, get_my_file, get_my_file_preview, subscribe_list_all_my_files,
     FilePreviewPayload, MyFileDetail,
 };
 
@@ -75,7 +75,7 @@ pub fn FileDetailPage() -> impl IntoView {
     // Same `meson.file.updated` topic as the list (one WS registration). A
     // scan finishing refetches both resources in place; `Transition` keeps
     // the page on screen while they reload.
-    let ws_trigger = subscribe_list_my_files(|| {});
+    let ws_trigger = subscribe_list_all_my_files(|| {});
 
     let meta_res = Resource::new(
         move || (id.get(), ws_trigger.get()),
@@ -475,29 +475,6 @@ fn DetailRow(label: &'static str, key: &'static str, children: Children) -> impl
             </Flex>
         </div>
     }
-}
-
-/// Hand the bytes to the browser as a download under the file's name.
-fn save_download(payload: &DownloadPayload) -> Result<(), wasm_bindgen::JsValue> {
-    use wasm_bindgen::JsCast;
-
-    let bytes = base64::Engine::decode(
-        &base64::engine::general_purpose::STANDARD,
-        &payload.content_base64,
-    )
-    .map_err(|_| wasm_bindgen::JsValue::from_str("bad base64"))?;
-    let array = js_sys::Uint8Array::from(bytes.as_slice());
-    let parts = js_sys::Array::of1(&array);
-    let options = web_sys::BlobPropertyBag::new();
-    options.set_type(&payload.mime_type);
-    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)?;
-    let url = web_sys::Url::create_object_url_with_blob(&blob)?;
-    let anchor: web_sys::HtmlAnchorElement = document().create_element("a")?.unchecked_into();
-    anchor.set_href(&url);
-    anchor.set_download(&payload.file_name);
-    anchor.click();
-    web_sys::Url::revoke_object_url(&url)?;
-    Ok(())
 }
 
 #[cfg(test)]

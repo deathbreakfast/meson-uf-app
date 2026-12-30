@@ -8,96 +8,56 @@ mod common;
 use common::ui_render::render_html;
 use leptos::prelude::*;
 use meson_app::components::ErrorBar;
-use meson_app::server::MyFileRow;
+use meson_app::components::ScanBadge;
 use meson_app::storage::view::{
     CopiesSource, HistoryState, PriceSource, SizeSource, StorageView, Totals,
 };
-use meson_app::MyFilesTable;
 use meson_app::StorageSummaryLine;
-use uf_product::components::{
-    Body1, Caption1, Card, CardContent, ContentContainer, EmptyState, SpacingSize, Title3,
-};
-use uf_product::primitives::Flex;
+use uf_product::components::{Body1, ContentContainer, Title3};
 
-fn sample_row(id: &str, status: &str) -> MyFileRow {
-    MyFileRow {
-        id: id.into(),
-        source_table: "e2e_meson_file".into(),
-        file_name: format!("{id}.dat"),
-        mime_type: "image/png".into(),
-        size_bytes: 1024,
-        file_status: status.into(),
-        uploaded_at: "2026-01-01T00:00:00Z".into(),
-        scanned_at: None,
-    }
-}
-
-/// Empty state: Card + `EmptyState` + "Showing 0 files" when no rows come back.
+/// Scan column: Clean, Scanning or Quarantined, one word a person would use.
 #[test]
-fn e2e_l01_my_files_empty_state_happy() {
+fn e2e_l01_my_files_scan_badges_happy() {
     let html = render_html(move || {
         view! {
             <ContentContainer data_testid="meson-my-files">
-                <Flex vertical=true gap=SpacingSize::Size240.flex_gap()>
-                    <Title3>"My Files"</Title3>
-                    <Body1>"Files you uploaded across apps that use the File trait."</Body1>
-                    <Flex vertical=true gap=SpacingSize::Size160.flex_gap()>
-                        <Card>
-                            <CardContent>
-                                <EmptyState message="No files yet" />
-                                <Caption1>"Uploads from apps that use the File trait appear here."</Caption1>
-                            </CardContent>
-                        </Card>
-                        <Body1>"Showing " {0} " files"</Body1>
-                    </Flex>
-                </Flex>
+                <ScanBadge status="available" />
+                <ScanBadge status="pending_virus_scan" />
+                <ScanBadge status="virus_scan_complete" />
+                <ScanBadge status="quarantined" />
             </ContentContainer>
         }
         .into_any()
     });
     assert!(html.contains("data-testid=\"meson-my-files\""), "{html}");
-    assert!(html.contains("No files yet"), "{html}");
-    assert!(html.contains("Showing"), "{html}");
-    assert!(html.contains('0'), "{html}");
-    assert!(html.contains("files"), "{html}");
-}
-
-/// Populated table: one row per status, correct testid + `data-status` per row.
-#[test]
-fn e2e_l02_my_files_table_status_badges_happy() {
-    let rows = vec![
-        sample_row("file-available", "available"),
-        sample_row("file-pending", "pending_virus_scan"),
-        sample_row("file-complete", "virus_scan_complete"),
-        sample_row("file-quarantined", "quarantined"),
-    ];
-    let html = render_html(move || {
-        view! {
-            <ContentContainer data_testid="meson-my-files">
-                <MyFilesTable files=rows />
-            </ContentContainer>
-        }
-        .into_any()
-    });
-    assert!(html.contains("data-testid=\"meson-my-files\""), "{html}");
-    for status in [
-        "available",
-        "pending_virus_scan",
-        "virus_scan_complete",
-        "quarantined",
+    for (scan, label) in [
+        ("clean", "Clean"),
+        ("scanning", "Scanning"),
+        ("quarantined", "Quarantined"),
     ] {
         assert!(
-            html.contains(&format!("data-status=\"{status}\"")),
-            "status={status}: {html}"
+            html.contains(&format!("data-scan=\"{scan}\"")),
+            "{scan}: {html}"
         );
+        assert!(html.contains(label), "{label}: {html}");
     }
-    assert!(
-        html.contains("data-testid=\"meson-file-status-badge\""),
-        "{html}"
-    );
-    assert!(html.contains("Available"), "{html}");
-    assert!(html.contains("Quarantined"), "{html}");
-    assert!(html.contains("/meson/files/file-available"), "{html}");
+    assert!(!html.contains("pending_virus_scan"), "{html}");
+}
+
+/// Page chrome: title and the sentence that says whose files these are.
+#[test]
+fn e2e_l02_my_files_title_and_subtitle_happy() {
+    let html = render_html(move || {
+        view! {
+            <ContentContainer data_testid="meson-my-files">
+                <Title3>"My Files"</Title3>
+                <Body1>"Files you uploaded in any app on this site. Only you can see them here."</Body1>
+            </ContentContainer>
+        }
+        .into_any()
+    });
+    assert!(html.contains("My Files"), "{html}");
+    assert!(html.contains("Only you can see them here."), "{html}");
 }
 
 /// Error state: the real `ErrorBar` says what happened and never prints the raw text.

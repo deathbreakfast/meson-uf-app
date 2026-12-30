@@ -5,7 +5,12 @@ export type SeedAuthKind =
   | "owner"
   | "peer"
   | "unverified"
-  | "broken_session";
+  | "broken_session"
+  | "site_owner"
+  /** Owns 2,600 files; seeding this kind seeds them (once per server). */
+  | "bulk"
+  /** Signed in with no files. */
+  | "empty";
 
 export type SeedFixtures = {
   owner_image_file_id: string;
@@ -27,7 +32,7 @@ export async function seedAuth(
   fresh: FreshKind[] = [],
 ) {
   const res = await page.request.post("/api/test/seed-data", {
-    data: { auth, fresh },
+    data: { auth, fresh, bulk: auth === "bulk" },
   });
   expect(res.ok()).toBeTruthy();
   return res.json() as Promise<{

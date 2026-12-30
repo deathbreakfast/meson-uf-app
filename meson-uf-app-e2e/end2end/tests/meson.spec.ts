@@ -11,7 +11,7 @@ test.describe("pw-meson", () => {
     await expect(page.getByTestId("meson-my-files")).toBeAttached();
     await expect(page.getByText("receipt.png", { exact: true })).toBeVisible();
     await expect(page.getByText("notes.txt", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Showing \d+ files/)).toBeVisible();
+    await expect(page.getByTestId("meson-files-count")).toHaveText(/^1–\d+ of \d+ files$/);
   });
 
   // Phone-width viewport + dark scheme so each preview is also checked at 390px.

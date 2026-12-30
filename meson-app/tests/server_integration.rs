@@ -162,3 +162,257 @@ async fn meson_app_biggest_files_for_user_sorted_and_scoped_happy() {
     let names: Vec<&str> = rows.iter().map(|r| r.file_name.as_str()).collect();
     assert_eq!(names, ["big.png", "mid.png"]);
 }
+
+// ---------------------------------------------------------------- paged list
+
+mod paging {
+    use chrono::{Duration, TimeZone, Utc};
+    use meson::generated::{E2eMesonFile, E2eMesonOwnedFile, FileFileStatus};
+    use meson_app::server::{
+        count_files_for_user, list_page_for_user, suggest_names_for_user, FileKind, MyFilesFilters,
+        MyFilesQuery, MyFilesSort, ScanState, SizeBucket,
+    };
+    use valence::{Model, RecordId, Valence};
+
+    use super::common::{as_user, owner_rid, peer_rid, setup_valence, OWNER_USER_ID};
+
+    const MIMES: [&str; 4] = ["image/png", "application/pdf", "text/plain", "image/jpeg"];
+
+    /// `n` rows for `owner` across both fixture tables: every third is a
+    /// `receipt-…`, sizes grow with `i`, every tenth is quarantined.
+    async fn seed(system: &Valence, owner: RecordId, prefix: &str, n: usize) {
+        let purpose = valence::use_!(
+            r"**Test:** Fixture **File** save for `meson-app server_integration` paging tests so the suite can arrange and assert persistence behavior. CI and developers running the suite only."
+        );
+        for i in 0..n {
+            let name = if i % 3 == 0 {
+                format!("receipt-{i:04}.png")
+            } else {
+                format!("{prefix}-{i:04}.dat")
+            };
+            let mime = MIMES[i % MIMES.len()].to_string();
+            let size = i64::try_from(i).unwrap() * 100_000;
+            let status = if i % 10 == 0 {
+                FileFileStatus::Quarantined
+            } else {
+                FileFileStatus::Available
+            };
+            let at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+                + Duration::hours(i64::try_from(i).unwrap());
+            let id = format!("{prefix}-{i:04}");
+            if i % 2 == 0 {
+                let row = E2eMesonFile::new(
+                    name.clone(),
+                    "dat".into(),
+                    mime,
+                    size,
+                    name,
+                    status,
+                    owner.clone(),
+                    at,
+                    None,
+                )
+                .unwrap();
+                E2eMesonFile::upsert(&id, row, system, purpose)
+                    .await
+                    .unwrap();
+            } else {
+                let row = E2eMesonOwnedFile::new(
+                    name.clone(),
+                    "dat".into(),
+                    mime,
+                    size,
+                    name,
+                    status,
+                    owner.clone(),
+                    at,
+                    None,
+                )
+                .unwrap();
+                E2eMesonOwnedFile::upsert(&id, row, system, purpose)
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    fn query(page: u32) -> MyFilesQuery {
+        MyFilesQuery {
+            page,
+            page_size: 20,
+            sort: MyFilesSort::Size,
+            desc: true,
+            ..MyFilesQuery::default()
+        }
+    }
+
+    /// Pages are bounded, totals cover every page, and page 3 is the same
+    /// whether it's reached by cursor or by a link straight to it.
+    #[tokio::test]
+    async fn meson_app_list_page_cursor_and_jump_agree_happy() {
+        let system = setup_valence().await;
+        seed(&system, owner_rid(), "own", 75).await;
+        seed(&system, peer_rid(), "peer", 5).await;
+        let session = as_user(&system, OWNER_USER_ID);
+
+        let first = list_page_for_user(&session, owner_rid(), &query(0))
+            .await
+            .expect("page 1");
+        assert_eq!(first.total, 75, "only the owner's rows count");
+        assert_eq!(first.rows.len(), 20);
+        let sizes: Vec<i64> = first.rows.iter().map(|r| r.size_bytes).collect();
+        assert!(sizes.windows(2).all(|w| w[0] >= w[1]), "{sizes:?}");
+        assert_eq!(first.rows[0].size_bytes, 74 * 100_000);
+        assert!(first.rows.iter().all(|r| !r.app_name.contains('_')));
+
+        // Walk with cursors to page 3.
+        let mut cursor = first.next_cursor.clone();
+        let mut by_cursor = first;
+        for page in 1..=2 {
+            by_cursor = list_page_for_user(
+                &session,
+                owner_rid(),
+                &MyFilesQuery {
+                    cursor: cursor.clone(),
+                    ..query(page)
+                },
+            )
+            .await
+            .expect("next page");
+            cursor = by_cursor.next_cursor.clone();
+        }
+        let jumped = list_page_for_user(&session, owner_rid(), &query(2))
+            .await
+            .expect("jump to page 3");
+        let ids = |p: &meson_app::server::MyFilesPage| {
+            p.rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&by_cursor), ids(&jumped));
+        assert_eq!(jumped.rows.len(), 20);
+
+        // The last page is short and has no next cursor; past it is empty.
+        let last = list_page_for_user(&session, owner_rid(), &query(3))
+            .await
+            .expect("page 4");
+        assert_eq!(last.rows.len(), 15);
+        assert_eq!(last.next_cursor, None);
+        let past = list_page_for_user(&session, owner_rid(), &query(9))
+            .await
+            .expect("page 10");
+        assert!(past.rows.is_empty());
+        assert_eq!(past.total, 75);
+    }
+
+    /// A cursor made for another sort is ignored, not trusted.
+    #[tokio::test]
+    async fn meson_app_list_page_foreign_cursor_sad() {
+        let system = setup_valence().await;
+        seed(&system, owner_rid(), "own", 45).await;
+        let session = as_user(&system, OWNER_USER_ID);
+        let by_size = list_page_for_user(&session, owner_rid(), &query(0))
+            .await
+            .unwrap();
+        let by_name = MyFilesQuery {
+            sort: MyFilesSort::Name,
+            desc: false,
+            cursor: by_size.next_cursor,
+            ..query(1)
+        };
+        let page = list_page_for_user(&session, owner_rid(), &by_name)
+            .await
+            .expect("falls back to stepping from the start");
+        let names: Vec<String> = page.rows.iter().map(|r| r.file_name.clone()).collect();
+        let mut sorted = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted);
+        assert_eq!(page.rows.len(), 20);
+    }
+
+    /// Search, filters and their counts agree with the page totals.
+    #[tokio::test]
+    async fn meson_app_list_filters_and_counts_agree_happy() {
+        let system = setup_valence().await;
+        seed(&system, owner_rid(), "own", 60).await;
+        let session = as_user(&system, OWNER_USER_ID);
+
+        let searched = MyFilesQuery {
+            filters: MyFilesFilters {
+                q: "receipt".into(),
+                ..MyFilesFilters::default()
+            },
+            ..query(0)
+        };
+        let page = list_page_for_user(&session, owner_rid(), &searched)
+            .await
+            .unwrap();
+        assert_eq!(page.total, 20);
+        assert!(page
+            .rows
+            .iter()
+            .all(|r| r.file_name.starts_with("receipt-")));
+
+        let quarantined = MyFilesFilters {
+            scans: vec![ScanState::Quarantined],
+            ..MyFilesFilters::default()
+        };
+        let page = list_page_for_user(
+            &session,
+            owner_rid(),
+            &MyFilesQuery {
+                filters: quarantined.clone(),
+                ..query(0)
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.total, 6);
+
+        let counts = count_files_for_user(&session, owner_rid(), &quarantined)
+            .await
+            .expect("counts");
+        assert_eq!(counts.total, 6);
+        let scan = |s: ScanState| counts.scans.iter().find(|c| c.value == s).unwrap().files;
+        // The scan group ignores its own filter.
+        assert_eq!(scan(ScanState::Quarantined), 6);
+        assert_eq!(scan(ScanState::Clean), 54);
+        let app_total: u64 = counts.apps.iter().map(|a| a.files).sum();
+        assert_eq!(app_total, 6);
+        assert!(counts.apps.iter().all(|a| !a.app_name.contains('_')));
+        let kind = |k: FileKind| counts.kinds.iter().find(|c| c.value == k).unwrap().files;
+        assert_eq!(
+            kind(FileKind::Pdf),
+            0,
+            "quarantined rows are i % 10 == 0, all PNG/text"
+        );
+        let size = |b: SizeBucket| counts.sizes.iter().find(|c| c.value == b).unwrap().files;
+        assert_eq!(size(SizeBucket::Over1Mb), 5, "{counts:?}");
+
+        let everything = count_files_for_user(&session, owner_rid(), &MyFilesFilters::default())
+            .await
+            .unwrap();
+        assert_eq!(everything.total, 60);
+        let kinds_total: u64 = everything.kinds.iter().map(|c| c.files).sum();
+        assert_eq!(kinds_total, 60);
+    }
+
+    /// Type-ahead: up to three names after two characters, and the total.
+    #[tokio::test]
+    async fn meson_app_suggest_names_happy() {
+        let system = setup_valence().await;
+        seed(&system, owner_rid(), "own", 30).await;
+        seed(&system, peer_rid(), "peer", 30).await;
+        let session = as_user(&system, OWNER_USER_ID);
+
+        let short = suggest_names_for_user(&session, owner_rid(), "r")
+            .await
+            .unwrap();
+        assert!(short.names.is_empty());
+
+        let found = suggest_names_for_user(&session, owner_rid(), "rec")
+            .await
+            .unwrap();
+        assert_eq!(found.names.len(), 3);
+        assert!(found.names.iter().all(|n| n.starts_with("receipt-")));
+        assert_eq!(found.total, 10, "the owner's ten receipts, not the peer's");
+    }
+}
