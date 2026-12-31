@@ -242,45 +242,44 @@ pub fn GroupedFiles(
         if found.is_empty() {
             return None;
         }
-        let items = found
-            .into_iter()
-            .map(|group| {
-                let key = group.key.clone();
-                let href = state.with_untracked(|s| {
-                    s.with_group(None)
-                        .with_filters(group_filters(&s.filters, by, &key))
-                        .href()
-                });
-                let heading = group_heading(&group);
-                let see_all = see_all_label(&group, by);
-                let rows_key = key.clone();
-                let header_key = key.clone();
-                let panel_key = key.clone();
-                let group_rows = move || rows.with(|r| r.get(&rows_key).cloned());
-                view! {
-                    <AccordionItem value=key>
-                        <AccordionHeader slot>
-                            <span data-testid="meson-group-header" data-group=header_key>{heading}</span>
-                        </AccordionHeader>
-                        <div data-testid="meson-group" data-group=panel_key>
-                            <Flex vertical=true gap=SpacingSize::Size80.flex_gap()>
-                                {move || match group_rows() {
-                                    None => view! { <SkeletonItem /> }.into_any(),
-                                    Some(list) => view! {
-                                        <GroupRows rows=list on_delete=on_delete downloading=downloading download_failed=download_failed />
-                                    }
-                                    .into_any(),
-                                }}
-                                <span data-testid="meson-group-see-all"><Link href=href>{see_all}</Link></span>
-                            </Flex>
-                        </div>
-                    </AccordionItem>
-                }
-            })
-            .collect_view();
+        // Built inside the Accordion's children: each item reads the
+        // Accordion's context when it runs.
+        let item = move |group: FileGroup| {
+            let key = group.key.clone();
+            let href = state.with_untracked(|s| {
+                s.with_group(None)
+                    .with_filters(group_filters(&s.filters, by, &key))
+                    .href()
+            });
+            let heading = group_heading(&group);
+            let see_all = see_all_label(&group, by);
+            let rows_key = key.clone();
+            let header_key = key.clone();
+            let panel_key = key.clone();
+            let group_rows = move || rows.with(|r| r.get(&rows_key).cloned());
+            view! {
+                <AccordionItem value=key>
+                    <AccordionHeader slot>
+                        <span data-testid="meson-group-header" data-group=header_key>{heading}</span>
+                    </AccordionHeader>
+                    <div data-testid="meson-group" data-group=panel_key>
+                        <Flex vertical=true gap=SpacingSize::Size80.flex_gap()>
+                            {move || match group_rows() {
+                                None => view! { <SkeletonItem /> }.into_any(),
+                                Some(list) => view! {
+                                    <GroupRows rows=list on_delete=on_delete downloading=downloading download_failed=download_failed />
+                                }
+                                .into_any(),
+                            }}
+                            <span data-testid="meson-group-see-all"><Link href=href>{see_all}</Link></span>
+                        </Flex>
+                    </div>
+                </AccordionItem>
+            }
+        };
         Some(view! {
             <Accordion open_items=open multiple=true collapsible=true>
-                {items}
+                {found.into_iter().map(item).collect_view()}
             </Accordion>
         })
     };

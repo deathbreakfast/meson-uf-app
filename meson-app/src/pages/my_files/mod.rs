@@ -70,7 +70,7 @@ pub fn MyFilesPage() -> impl IntoView {
     let selection = RwSignal::new(Selection::new());
     let list_key = Memo::new(move |_| state.with(|s| (s.filters.clone(), s.group)));
     Effect::new(move |prev: Option<()>| {
-        list_key.track();
+        let _ = list_key.get();
         if prev.is_some() {
             selection.set(Selection::new());
         }
