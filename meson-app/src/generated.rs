@@ -17,5 +17,7 @@ use valence::privacy_policies::common::{AUTHENTICATED, BLOCK_ALL};
 
 #[cfg(feature = "ssr")]
 use crate::storage::policy::STORAGE_ADMIN;
+#[cfg(feature = "ssr")]
+use crate::zips::ZIP_OWNER;
 
 include!(concat!(env!("OUT_DIR"), "/generated_models.rs"));

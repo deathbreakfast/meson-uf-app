@@ -62,6 +62,13 @@
 //! [`permissions::MesonPermission::StorageAdmin`] to site owners for the
 //! Storage page's Everyone tab and cost settings.
 //!
+//! # Background zips
+//!
+//! When a My Files selection is past the Download dialog's limits, Meson's Boson
+//! task builds the zip. [`zips`] (feature `ssr`) turns its `meson.zip.ready` event
+//! into a notification for the owner and serves the zip at `/meson/zips/{task_id}`
+//! for 24 hours. Hosts wire it at boot; the module docs show how.
+//!
 //! **Next:** use the same installed store for host `/api/files/*` upload routes
 //! so metadata keys match stored bytes. Prefer
 //! [`meson::blob_store_from_env`] when the host selects `LocalDisk` or `RustFS` from
@@ -103,6 +110,8 @@ pub mod server;
 pub mod shell;
 pub mod status;
 pub mod storage;
+#[cfg(feature = "ssr")]
+pub mod zips;
 
 pub use layout::MesonLayout;
 pub use pages::{FileDetailPage, MyFilesPage, PreviewPane, StoragePage, StorageSummaryLine};

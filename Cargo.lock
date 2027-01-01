@@ -343,6 +343,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "boson-backend-mem"
+version = "0.1.4"
+source = "git+https://github.com/unified-field-dev/boson?branch=main#817603e002ebb4b7cca5d338bbda3342b66c36ed"
+dependencies = [
+ "async-trait",
+ "boson-core",
+ "chrono",
+ "uuid",
+]
+
+[[package]]
 name = "boson-core"
 version = "0.1.4"
 source = "git+https://github.com/unified-field-dev/boson?branch=main#817603e002ebb4b7cca5d338bbda3342b66c36ed"
@@ -668,7 +679,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1181,7 +1192,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2734,7 +2745,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meson"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/meson?branch=main#cd6dfd7d62d440b15012476919bc32eccb43d50c"
+source = "git+https://github.com/deathbreakfast/meson?branch=agent%2Fmes-bulk-fu1#112789a0b496ba7ce11b39900ae83aefe4c2c5d1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2768,9 +2779,12 @@ dependencies = [
  "chrono",
  "gauge",
  "higgs",
+ "higgs-host",
+ "higgs-identity",
  "http",
  "icondata",
  "icondata_core",
+ "inventory",
  "js-sys",
  "lepton-auth",
  "lepton-auth-ui",
@@ -2789,11 +2803,15 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.29",
  "tokio",
+ "tokio-util",
  "tracing",
  "turf",
  "uf-help",
  "uf-help-macros",
  "uf-integrations",
+ "uf-notifications-core",
+ "uf-photon",
+ "uf-photon-core",
  "uf-product",
  "uf-product-macros",
  "uf-search-core",
@@ -2807,7 +2825,7 @@ dependencies = [
 [[package]]
 name = "meson-leptos"
 version = "0.1.0"
-source = "git+https://github.com/unified-field-dev/meson?branch=main#cd6dfd7d62d440b15012476919bc32eccb43d50c"
+source = "git+https://github.com/deathbreakfast/meson?branch=agent%2Fmes-bulk-fu1#112789a0b496ba7ce11b39900ae83aefe4c2c5d1"
 dependencies = [
  "axum",
  "higgs",
@@ -2830,6 +2848,9 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "boson-backend-mem",
+ "boson-runtime",
+ "boson-valence-identity",
  "chrono",
  "console_error_panic_hook",
  "console_log",
@@ -2854,6 +2875,7 @@ dependencies = [
  "tower-http",
  "tower-sessions",
  "uf-integrations",
+ "uf-notifications-core",
  "uf-photon",
  "uf-product",
  "uf-spectra",
@@ -4016,7 +4038,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6335,7 +6357,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

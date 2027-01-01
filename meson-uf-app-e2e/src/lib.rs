@@ -8,12 +8,16 @@ mod app;
 #[cfg(feature = "ssr")]
 mod app_state;
 #[cfg(feature = "ssr")]
+mod boson_boot;
+#[cfg(feature = "ssr")]
 mod e2e_valence;
 #[cfg(feature = "ssr")]
 pub mod file_route;
 mod gate_demos;
 mod harness_auth_menu;
 mod meson_routes_eager;
+#[cfg(feature = "ssr")]
+pub mod notifications_route;
 #[cfg(feature = "ssr")]
 mod photon_auth;
 #[cfg(feature = "ssr")]
