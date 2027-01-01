@@ -57,7 +57,7 @@ async-trait = { workspace = true, optional = true }
 photon-leptos = { workspace = true, default-features = false, optional = true }
 axum = { workspace = true, optional = true, features = ["ws"] }
 spectra = { workspace = true, optional = true }
-tokio = { workspace = true, optional = true, features = ["sync"] }
+tokio-util = { workspace = true, optional = true }
 photon = { workspace = true, optional = true, features = ["runtime"] }
 photon-core = { workspace = true, optional = true }
 uf-notifications-core = { workspace = true, optional = true }
@@ -109,7 +109,7 @@ ssr = [
     "lepton-auth-ui/ssr",
     "uf-search-core/ssr",
     "dep:spectra",
-    "dep:tokio",
+    "dep:tokio-util",
     "dep:async-trait",
     "meson-leptos/ssr",
     "dep:photon-leptos",

@@ -126,6 +126,7 @@ photon-axum = { git = "https://github.com/unified-field-dev/photon-leptos", bran
 photon-core = { package = "uf-photon-core", git = "https://github.com/unified-field-dev/photon", branch = "main" }
 uf-notifications-core = { git = "https://github.com/unified-field-dev/uf-notifications", branch = "main" }
 inventory = "0.3"
+tokio-util = { version = "0.7", features = ["io"] }
 higgs-host = { git = "https://github.com/unified-field-dev/higgs", branch = "main", default-features = false }
 boson-runtime = { git = "https://github.com/unified-field-dev/boson", branch = "main", default-features = false }
 boson-backend-mem = { git = "https://github.com/unified-field-dev/boson", branch = "main" }

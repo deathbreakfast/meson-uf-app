@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::{Extension, Path};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -11,6 +12,7 @@ use chrono::{DateTime, Utc};
 use higgs_host::HostRequestCtx;
 use higgs_identity::SessionSnapshot;
 use meson::{installed_blob_store, zip_object_key, FileStoreError};
+use tokio_util::io::ReaderStream;
 use valence::{DatabaseRouter, Model};
 
 use crate::generated::MesonZipDownload;
@@ -55,21 +57,15 @@ pub fn link_state(
     }
 }
 
-/// Zips read into memory at once, process-wide. Each can be up to about 1 GB
-/// until the blob store can stream.
-const CONCURRENT_ZIP_DOWNLOADS: usize = 2;
-
-static ZIP_DOWNLOADS: tokio::sync::Semaphore =
-    tokio::sync::Semaphore::const_new(CONCURRENT_ZIP_DOWNLOADS);
-
 /// Router with `GET /meson/zips/{task_id}`.
 ///
 /// Hosts layer `Extension(Arc<higgs::HiggsConfig>)`, `Extension(Arc<DatabaseRouter>)`
 /// and session middleware that inserts `Extension<SessionSnapshot>`. Without a
 /// session it answers 401. A zip that's missing or someone else's is 404 either
 /// way, so ids can't be probed; one still building is 404 with its own message,
-/// and an expired link is 410. At most two zips are read into memory at once;
-/// past that it answers 503 with `Retry-After`.
+/// and an expired link is 410. The zip is streamed from the blob store
+/// ([`meson::FileByteBackend::open_read`]), so it isn't held in memory where the
+/// store can stream.
 pub fn meson_zip_routes<S>() -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
@@ -140,21 +136,13 @@ async fn download_zip(
         }
         LinkState::Open => {}
     }
-    let Ok(_permit) = ZIP_DOWNLOADS.try_acquire() else {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            [(header::RETRY_AFTER, "30")],
-            "Other zips are downloading. Try again in a minute.",
-        )
-            .into_response();
-    };
     let created = seen.map_or_else(Utc::now, |(_, _, created)| created);
     let bytes = match installed_blob_store() {
-        Ok(store) => store.get(&zip_object_key(&task_id)).await,
+        Ok(store) => store.open_read(&zip_object_key(&task_id)).await,
         Err(e) => Err(e),
     };
     match bytes {
-        Ok(bytes) => {
+        Ok(reader) => {
             tracing::info!(target: "meson_app.zip", outcome = "served", "zip link served");
             let disposition = format!(
                 "attachment; filename=\"{}\"",
@@ -165,7 +153,7 @@ async fn download_zip(
                     (header::CONTENT_TYPE, "application/zip".to_string()),
                     (header::CONTENT_DISPOSITION, disposition),
                 ],
-                bytes,
+                Body::from_stream(ReaderStream::new(reader)),
             )
                 .into_response()
         }

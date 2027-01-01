@@ -2745,7 +2745,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meson"
 version = "0.1.0"
-source = "git+https://github.com/deathbreakfast/meson?branch=agent%2Fmes-bulk-fu1#01eda0793c29d3369f4c85bdac06aacec8e735dc"
+source = "git+https://github.com/deathbreakfast/meson?branch=agent%2Fmes-bulk-fu1#112789a0b496ba7ce11b39900ae83aefe4c2c5d1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2803,6 +2803,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.29",
  "tokio",
+ "tokio-util",
  "tracing",
  "turf",
  "uf-help",
@@ -2824,7 +2825,7 @@ dependencies = [
 [[package]]
 name = "meson-leptos"
 version = "0.1.0"
-source = "git+https://github.com/deathbreakfast/meson?branch=agent%2Fmes-bulk-fu1#01eda0793c29d3369f4c85bdac06aacec8e735dc"
+source = "git+https://github.com/deathbreakfast/meson?branch=agent%2Fmes-bulk-fu1#112789a0b496ba7ce11b39900ae83aefe4c2c5d1"
 dependencies = [
  "axum",
  "higgs",
