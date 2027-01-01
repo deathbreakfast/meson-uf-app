@@ -1,4 +1,4 @@
-//! `meson.zip.ready` → a `meson_zip_download` row and a notification, as the owner.
+//! `meson.zip.ready` → the owner's `meson_zip_download` row completed and a notification sent.
 
 use std::sync::OnceLock;
 
@@ -10,6 +10,12 @@ use valence::{Actor, Model, RecordId, Valence};
 use super::route::zip_link;
 use crate::generated::MesonZipDownload;
 use crate::server::MesonAppError;
+
+#[allow(clippy::too_many_arguments)]
+#[path = "../../schemas/meson_zip_notify_spectra_schema.rs"]
+mod meson_zip_notify;
+
+pub use meson_zip_notify::{MesonZipNotify, MesonZipNotifyLogger};
 
 /// Notification kind for a finished background zip.
 pub const ZIP_READY_KIND: &str = "meson.zip_ready";
@@ -35,6 +41,11 @@ static BASE: OnceLock<Valence> = OnceLock::new();
 /// tables live in. The `meson.zip.ready` subscriber narrows it to the zip's owner
 /// before it reads or writes anything. Hosts call this once at boot; later calls
 /// keep the first handle.
+///
+/// This supports one store per host: every zip row and notification is written
+/// through `base`'s store, while [`super::meson_zip_routes`] reads through the
+/// request's `DatabaseRouter`. A host that routes tenants to separate stores must
+/// not wire this until the subscriber resolves each event's store.
 pub fn register_zip_notifier(base: Valence) {
     let _ = BASE.set(base);
 }
@@ -67,10 +78,87 @@ pub fn zip_ready_notification(
     }
 }
 
-/// Record the zip for its owner and tell them, as the owner.
-async fn record_zip_ready(base: &Valence, event: &ZipReady) -> Result<(), MesonAppError> {
+/// Record a queued zip for its owner, as the owner, before it's built.
+///
+/// [`download_my_files`](crate::server::download_my_files) calls this with the
+/// session handle when Meson queues the zip. The `meson.zip.ready` subscriber only
+/// completes rows made here, so an event can't give anyone a zip they didn't ask for.
+pub(crate) async fn record_queued_zip(
+    v: &Valence,
+    owner: &RecordId,
+    task_id: &str,
+    files_included: usize,
+    files_skipped: usize,
+) -> Result<(), MesonAppError> {
+    let row = MesonZipDownload::new(
+        owner.clone(),
+        i64::try_from(files_included).unwrap_or(i64::MAX),
+        i64::try_from(files_skipped).unwrap_or(i64::MAX),
+        Utc::now(),
+        None,
+        None,
+    )
+    .map_err(|e| MesonAppError::io_source("zip download row invalid", e))?;
+    MesonZipDownload::upsert(task_id, row, v, valence::use_!(r"When you ask for a **zip of your files** that's too big to build right away, we **save who asked for it** and how many files it holds, so that only **you** get the download link when it's ready."))
+        .await
+        .map_err(|e| MesonAppError::io_source("zip download row save failed", e))?;
+    Ok(())
+}
+
+/// What the subscriber did with one event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Handled {
+    /// The row was completed and the owner told.
+    Notified,
+    /// An earlier delivery already told the owner.
+    AlreadyNotified,
+    /// The owner was told, but marking the row failed; a redelivery could tell them again.
+    NotifiedUnmarked,
+}
+
+impl Handled {
+    const fn outcome(self) -> &'static str {
+        match self {
+            Self::Notified => "notified",
+            Self::AlreadyNotified => "already_notified",
+            Self::NotifiedUnmarked => "notified_unmarked",
+        }
+    }
+}
+
+/// A failed step; Photon retries the event.
+struct Failed {
+    stage: &'static str,
+    error: MesonAppError,
+}
+
+fn at(stage: &'static str) -> impl FnOnce(MesonAppError) -> Failed {
+    move |error| Failed { stage, error }
+}
+
+fn row_of(
+    row: &MesonZipDownload,
+    expires_at: Option<DateTime<Utc>>,
+    notified_at: Option<DateTime<Utc>>,
+    event: &ZipReady,
+) -> Result<MesonZipDownload, MesonAppError> {
+    MesonZipDownload::new(
+        row.owner().clone(),
+        i64::try_from(event.files_included).unwrap_or(i64::MAX),
+        i64::try_from(event.files_skipped).unwrap_or(i64::MAX),
+        *row.created_at(),
+        expires_at,
+        notified_at,
+    )
+    .map_err(|e| MesonAppError::io_source("zip download row invalid", e))
+}
+
+/// Complete the owner's row and tell them, as the owner. Safe to run again for the
+/// same event: the row is keyed by task id and the notification goes out once.
+async fn record_zip_ready(base: &Valence, event: &ZipReady) -> Result<Handled, Failed> {
     let expires_at = DateTime::parse_from_rfc3339(&event.expires_at)
-        .map_err(|e| MesonAppError::io_source("zip expiry unreadable", e))?
+        .map_err(|e| MesonAppError::io_source("zip expiry unreadable", e))
+        .map_err(at("parse"))?
         .with_timezone(&Utc);
     let user_id = event
         .user_id
@@ -80,17 +168,26 @@ async fn record_zip_ready(base: &Valence, event: &ZipReady) -> Result<(), MesonA
     let owner_v = base.with_actor(Actor::User {
         user_id: user_id.to_string(),
     });
-    let row = MesonZipDownload::new(
-        RecordId::new("user", user_id),
-        i64::try_from(event.files_included).unwrap_or(i64::MAX),
-        i64::try_from(event.files_skipped).unwrap_or(i64::MAX),
-        expires_at,
-        Utc::now(),
-    )
-    .map_err(|e| MesonAppError::io_source("zip download row invalid", e))?;
-    MesonZipDownload::upsert(&event.task_id, row, &owner_v, valence::use_!(r"When a **zip of your files** finishes building in the background, we **save who it belongs to**, how many files it holds and **when its download link stops working**, so the link only opens for **you** and only for **24 hours**."))
+    let purpose = valence::use_!(
+        r"When a **zip of your files** finishes building in the background, we load **the record saved when you asked for it** to check it's **yours**, then save **when its download link stops working** and **when we told you**, so the link only opens for **you**, for **24 hours**, and you're told once."
+    );
+    // Only a zip its owner asked for has a row; read as the owner, anyone else's is
+    // invisible. The row can trail the event by a moment (the server fn writes it
+    // after Meson queues the task), so a missing row is retried.
+    let row = MesonZipDownload::get(&event.task_id, &owner_v, purpose)
         .await
-        .map_err(|e| MesonAppError::io_source("zip download row save failed", e))?;
+        .map_err(|e| MesonAppError::io_source("zip download row read failed", e))
+        .map_err(at("read"))?
+        .ok_or_else(|| MesonAppError::io_msg("no queued zip for this owner"))
+        .map_err(at("missing_row"))?;
+    if row.notified_at().is_some() {
+        return Ok(Handled::AlreadyNotified);
+    }
+    let ready = row_of(&row, Some(expires_at), None, event).map_err(at("save"))?;
+    MesonZipDownload::upsert(&event.task_id, ready, &owner_v, purpose)
+        .await
+        .map_err(|e| MesonAppError::io_source("zip download row save failed", e))
+        .map_err(at("save"))?;
     send_notification(
         zip_ready_notification(
             user_id,
@@ -101,35 +198,81 @@ async fn record_zip_ready(base: &Valence, event: &ZipReady) -> Result<(), MesonA
         &owner_v,
     )
     .await
-    .map_err(|e| MesonAppError::io_source("zip ready notification failed", e))?;
-    Ok(())
+    .map_err(|e| MesonAppError::io_source("zip ready notification failed", e))
+    .map_err(at("notify"))?;
+    let marked = match row_of(&row, Some(expires_at), Some(Utc::now()), event) {
+        Ok(done) => MesonZipDownload::upsert(&event.task_id, done, &owner_v, purpose)
+            .await
+            .is_ok(),
+        Err(_) => false,
+    };
+    Ok(if marked {
+        Handled::Notified
+    } else {
+        Handled::NotifiedUnmarked
+    })
 }
 
 /// Tell the owner their background zip is ready.
+///
+/// A failed step returns an error so Photon's durable subscription retries the
+/// event with backoff (and dead-letters it after its last attempt). Each outcome
+/// is logged to Spectra's `meson_zip_notify`.
 #[photon::subscribe(topic = "meson.zip.ready", durable = "meson_app.zip.notify")]
 async fn on_zip_ready(actor: Box<dyn photon::Actor>, event: ZipReady) -> photon::Result<()> {
-    // The row and notification are written as the zip's owner, not the publisher.
+    // Meson publishes this as a System stand-in, so the publisher tells us nothing
+    // about the owner. Ownership comes from the row the owner's own request wrote.
     drop(actor);
     let Some(base) = BASE.get() else {
-        tracing::debug!(target: "meson_app.zip", "zip notifier not registered");
+        tracing::warn!(
+            target: "meson_app.zip",
+            task_id = %event.task_id,
+            "zip notifier not registered; call meson_app::zips::register_zip_notifier at boot"
+        );
+        MesonZipNotifyLogger::log(
+            event.task_id.clone(),
+            "dropped".to_string(),
+            "not_registered".to_string(),
+            String::new(),
+        );
         return Ok(());
     };
     match record_zip_ready(base, &event).await {
-        Ok(()) => tracing::info!(
-            target: "meson_app.zip",
-            outcome = "notified",
-            task_id = %event.task_id,
-            "zip ready notification sent"
-        ),
-        Err(e) => tracing::warn!(
-            target: "meson_app.zip",
-            outcome = "failed",
-            task_id = %event.task_id,
-            error = %e,
-            "could not record a ready zip"
-        ),
+        Ok(handled) => {
+            tracing::info!(
+                target: "meson_app.zip",
+                outcome = handled.outcome(),
+                task_id = %event.task_id,
+                "zip ready handled"
+            );
+            MesonZipNotifyLogger::log(
+                event.task_id.clone(),
+                handled.outcome().to_string(),
+                "done".to_string(),
+                String::new(),
+            );
+            Ok(())
+        }
+        Err(Failed { stage, error }) => {
+            tracing::warn!(
+                target: "meson_app.zip",
+                outcome = "failed",
+                stage,
+                task_id = %event.task_id,
+                error = %error,
+                "could not record a ready zip; Photon retries"
+            );
+            MesonZipNotifyLogger::log(
+                event.task_id.clone(),
+                "failed".to_string(),
+                stage.to_string(),
+                error.to_string(),
+            );
+            Err(photon::PhotonError::Internal(format!(
+                "meson.zip.ready {stage}: {error}"
+            )))
+        }
     }
-    Ok(())
 }
 
 #[cfg(test)]

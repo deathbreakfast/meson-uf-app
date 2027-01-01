@@ -449,6 +449,17 @@ mod ssr {
                 }
                 other => MesonAppError::io_source("zip failed", other),
             })?;
+        if let ZipOutput::Queued { task_id } = &result.output {
+            // Recorded as the session user, so only they can open the link later.
+            crate::zips::record_queued_zip(
+                v,
+                owner,
+                task_id,
+                result.included.len(),
+                result.skipped.len(),
+            )
+            .await?;
+        }
         Ok(zip_response(result, unparsed, today))
     }
 

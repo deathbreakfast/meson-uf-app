@@ -4,9 +4,14 @@
 //! `meson_zip_files` Boson task builds it into the available store under
 //! [`meson::zip_object_key`] and publishes Photon `meson.zip.ready`. Here:
 //!
-//! - [`register_zip_notifier`] turns that event into a `meson_zip_download` row
-//!   (owner, file counts, expiry) and a `meson.zip_ready` notification whose link is
-//!   `/meson/zips/<task_id>`. Both are written as the zip's owner.
+//! - When Meson queues the zip, `download_my_files` records a `meson_zip_download`
+//!   row for the session user, keyed by the task id.
+//! - [`register_zip_notifier`] completes that row when `meson.zip.ready` arrives
+//!   (expiry, final file counts) and sends a `meson.zip_ready` notification whose
+//!   link is `/meson/zips/<task_id>`. It only completes rows that already exist,
+//!   reading as the event's owner, so an event can't hand anyone a zip they didn't
+//!   ask for. Every write runs as the zip's owner. Failures return an error so
+//!   Photon retries, and each outcome is logged to Spectra's `meson_zip_notify`.
 //! - [`meson_zip_routes`] serves `GET /meson/zips/{task_id}` to that owner until
 //!   the link expires, [`meson::ZIP_LINK_TTL_HOURS`] hours after the zip was stored.
 //!
@@ -25,11 +30,19 @@
 //! The route also needs session middleware that inserts
 //! `higgs_identity::SessionSnapshot`, and the host's Photon needs its executor
 //! started so the subscriber runs.
+//!
+//! One store per host: the subscriber writes through the handle given to
+//! [`register_zip_notifier`]. Don't wire it on a host that routes tenants to
+//! separate stores.
 
 mod notify;
 mod route;
 
-pub use notify::{register_zip_notifier, zip_ready_notification, ZIP_READY_KIND};
+pub(crate) use notify::record_queued_zip;
+pub use notify::{
+    register_zip_notifier, zip_ready_notification, MesonZipNotify, MesonZipNotifyLogger,
+    ZIP_READY_KIND,
+};
 pub use route::{link_state, meson_zip_routes, zip_link, LinkState};
 
 use valence::privacy_policies::owner::check_owner_by_field;
