@@ -463,6 +463,7 @@ pub(super) fn HowCard(view: StorageView, actions: PageActions, site: bool) -> im
                 <CardHeaderAction slot>
                     <Button
                         appearance=ButtonAppearance::Secondary
+                        attr:id="storage-change-settings"
                         attr:data-testid="storage-change-settings"
                         on_click=Callback::new(move |_| actions.open_settings.run(()))
                     >
@@ -484,7 +485,7 @@ pub(super) fn HowCard(view: StorageView, actions: PageActions, site: bool) -> im
         <Card>
             {header}
             <CardContent>
-                <div data-testid="storage-how">
+                <div id="storage-how" data-testid="storage-how">
                     <Flex vertical=true gap=SpacingSize::Size160.flex_gap()>
                         <HowRow label="Size">{size_line}</HowRow>
                         <HowRow label="Copies kept">{copies_line}</HowRow>

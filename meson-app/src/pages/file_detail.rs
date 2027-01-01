@@ -277,7 +277,7 @@ fn FileView(
         <Flex justify=FlexJustify::SpaceBetween align=FlexAlign::Center wrap=FlexWrap::Wrap gap=SpacingSize::Size160.flex_gap()>
             <Flex align=FlexAlign::Center wrap=FlexWrap::Wrap gap=SpacingSize::Size80.flex_gap()>
                 <span data-testid="meson-file-title"><Title2>{file.file_name.clone()}</Title2></span>
-                <span data-testid="meson-file-scan-badge" data-scan=badge_label>
+                <span id="meson-file-scan-badge" data-testid="meson-file-scan-badge" data-scan=badge_label>
                     <Badge appearance=BadgeAppearance::Tint color=badge_color size=BadgeSize::Small>
                         {badge_label}
                     </Badge>
@@ -290,6 +290,7 @@ fn FileView(
                     icon=icondata::AiDownloadOutlined
                     disabled=!ready
                     loading=downloading
+                    attr:id="meson-file-download"
                     attr:data-testid="meson-file-download"
                     on_click=download
                 >
@@ -330,7 +331,7 @@ fn FileView(
 fn OpenButton(label: String, url: Option<String>, disabled: bool) -> impl IntoView {
     match url {
         Some(href) if !disabled => view! {
-            <span data-testid="meson-file-open">
+            <span id="meson-file-open" data-testid="meson-file-open">
                 <Link href=href>
                     <Button appearance=ButtonAppearance::Primary>{label}</Button>
                 </Link>
@@ -338,7 +339,7 @@ fn OpenButton(label: String, url: Option<String>, disabled: bool) -> impl IntoVi
         }
         .into_any(),
         _ => view! {
-            <span data-testid="meson-file-open">
+            <span id="meson-file-open" data-testid="meson-file-open">
                 <Button appearance=ButtonAppearance::Primary disabled=true>{label}</Button>
             </span>
         }

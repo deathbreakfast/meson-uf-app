@@ -95,7 +95,7 @@ pub fn FileSearch(
     };
 
     view! {
-        <div data-testid="meson-file-search" on:keydown=on_keydown>
+        <div id="meson-file-search" data-testid="meson-file-search" on:keydown=on_keydown>
             <AutoComplete
                 bind=draft
                 appearance=AutoCompleteAppearance::with_placeholder("Search file names")

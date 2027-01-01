@@ -25,6 +25,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
 #[component]
 pub fn App() -> impl IntoView {
     provide_meta_context();
+    meson_app::ensure_help_steps_linked();
+    uf_help::ensure_linked();
     #[cfg(feature = "ssr")]
     {
         provide_context(crate::e2e_higgs_config());

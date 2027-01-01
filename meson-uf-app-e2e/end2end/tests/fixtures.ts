@@ -30,9 +30,10 @@ export async function seedAuth(
   page: Page,
   auth: SeedAuthKind,
   fresh: FreshKind[] = [],
+  opts: { help_tour?: boolean } = {},
 ) {
   const res = await page.request.post("/api/test/seed-data", {
-    data: { auth, fresh, bulk: auth === "bulk" },
+    data: { auth, fresh, bulk: auth === "bulk", help_tour: opts.help_tour ?? false },
   });
   expect(res.ok()).toBeTruthy();
   return res.json() as Promise<{
@@ -163,7 +164,49 @@ export async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-export const test = base;
+/** Every Meson Help step, as the player's `localStorage` list of seen steps. */
+export const MESON_HELP_STEPS_SEEN = [
+  ["/meson", "meson-search", "meson-file-search"],
+  ["/meson", "meson-filters", "meson-filters-open"],
+  ["/meson", "meson-group-by", "meson-group-by"],
+  ["/meson", "meson-storage-line", "my-files-storage-summary"],
+  ["/meson", "meson-selection", "meson-selection-bar"],
+  ["/meson/files/:id", "meson-file-open", "meson-file-open"],
+  ["/meson/files/:id", "meson-file-download", "meson-file-download"],
+  ["/meson/files/:id", "meson-file-scan", "meson-file-scan-badge"],
+  ["/meson/storage", "meson-storage-stats", "storage-stats"],
+  ["/meson/storage", "meson-storage-how", "storage-how"],
+  ["/meson/storage", "meson-storage-everyone", "storage-everyone-tab"],
+  ["/meson/storage", "meson-storage-settings", "storage-change-settings"],
+].map(([route, feature_highlight, spotlight]) => ({ route, feature_highlight, spotlight, replay: false }));
+
+/**
+ * Every page marks the Help tours seen, so other specs stay quiet. A Help spec sets
+ * `test.use({ helpTours: true })` to clear the seen list once per tab instead.
+ */
+export const test = base.extend<{ helpTours: boolean }>({
+  helpTours: [false, { option: true }],
+  page: async ({ page, helpTours }, use) => {
+    await page.addInitScript(
+      ([enableTour, seenSteps]) => {
+        try {
+          if (enableTour) {
+            if (!sessionStorage.getItem("uf.help.e2e_tour_cleared")) {
+              localStorage.removeItem("uf.help.tour_steps");
+              sessionStorage.setItem("uf.help.e2e_tour_cleared", "1");
+            }
+            return;
+          }
+          localStorage.setItem("uf.help.tour_steps", JSON.stringify(seenSteps));
+        } catch {
+          /* storage unavailable: nothing to seed */
+        }
+      },
+      [helpTours, MESON_HELP_STEPS_SEEN] as const,
+    );
+    await use(page);
+  },
+});
 export { expect };
 
 /** Finish a scanning file's virus scan as Clean; the page learns over Photon. */

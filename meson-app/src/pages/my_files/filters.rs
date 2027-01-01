@@ -143,6 +143,7 @@ pub fn FilterBar(
             <Button
                 appearance=ButtonAppearance::Secondary
                 icon=icondata::AiFilterOutlined
+                attr:id="meson-filters-open"
                 attr:data-testid="meson-filters-open"
                 on_click=Callback::new(move |_| open.set(true))
             >

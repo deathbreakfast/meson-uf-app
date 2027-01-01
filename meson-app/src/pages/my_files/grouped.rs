@@ -103,7 +103,7 @@ pub fn GroupBySelect(
     });
 
     view! {
-        <div data-testid="meson-group-by">
+        <div id="meson-group-by" data-testid="meson-group-by">
             <Flex align=FlexAlign::Center gap=SpacingSize::Size80.flex_gap()>
                 <Caption1>"Group by"</Caption1>
                 <Select bind=value aria_label="Group by">

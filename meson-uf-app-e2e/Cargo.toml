@@ -41,6 +41,7 @@ tower-http = { version = "0.6", features = ["fs"], optional = true }
 tower-sessions = { workspace = true, optional = true }
 any_spawner = { version = "0.3", features = ["tokio"], optional = true }
 uf-integrations = { workspace = true, default-features = false }
+uf-help = { workspace = true, default-features = false }
 uf-product = { workspace = true, default-features = false }
 valence = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
@@ -56,6 +57,7 @@ hydrate = [
     "meson-app/hydrate",
     "uf-product/hydrate",
     "uf-integrations/hydrate",
+    "uf-help/hydrate",
     "dep:console_error_panic_hook",
     "dep:console_log",
     "dep:wasm-bindgen",
@@ -68,6 +70,7 @@ ssr = [
     "meson-app/ssr",
     "uf-product/ssr",
     "uf-integrations/ssr",
+    "uf-help/ssr",
     "dep:axum",
     "dep:leptos_axum",
     "dep:tokio",

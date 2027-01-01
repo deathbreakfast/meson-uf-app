@@ -169,7 +169,7 @@ pub fn StoragePage() -> impl IntoView {
                         <Tab value=TAB_YOURS>"Your storage"</Tab>
                         {move || {
                             (is_owner.get() == Some(true))
-                                .then(|| view! { <Tab value=TAB_EVERYONE>"Everyone"</Tab> })
+                                .then(|| view! { <Tab value=TAB_EVERYONE attr:id="storage-everyone-tab">"Everyone"</Tab> })
                         }}
                     </TabList>
                 </div>
@@ -294,6 +294,7 @@ fn your_storage_view(
     view! {
         <Flex vertical=true gap=SpacingSize::Size240.flex_gap()>
             <Banners view=banner_view actions=actions site=false />
+            <div id="storage-stats">
             <AutoGrid min="200px">
                 <div data-testid="storage-stat-used">
                     <StatCard label="Used" value=used />
@@ -315,6 +316,7 @@ fn your_storage_view(
                     }}
                 </div>
             </AutoGrid>
+            </div>
             <TwoColumns>
                 <MainColumn slot>
                     <HistoryCard history=history change=change on_retry=actions.refresh />

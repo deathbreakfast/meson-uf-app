@@ -202,7 +202,7 @@ pub fn SelectionBar(
 ) -> impl IntoView {
     let label = move || format!("{} selected", count(selection.with(BTreeMap::len)));
     view! {
-        <div data-testid="meson-selection-bar">
+        <div id="meson-selection-bar" data-testid="meson-selection-bar">
             <Flex align=FlexAlign::Center wrap=FlexWrap::Wrap gap=SpacingSize::Size120.flex_gap()>
                 <span data-testid="meson-selection-count"><Body1Strong>{label}</Body1Strong></span>
                 <Button

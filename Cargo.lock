@@ -2874,6 +2874,7 @@ dependencies = [
  "tokio",
  "tower-http",
  "tower-sessions",
+ "uf-help",
  "uf-integrations",
  "uf-notifications-core",
  "uf-photon",

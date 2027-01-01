@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, waitForHydrated, type FreshKind } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, expectNoHorizontalOverflow, waitForHydrated, type FreshKind } from "./fixtures";
 
 const GB = 1_000_000_000;
 

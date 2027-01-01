@@ -36,6 +36,9 @@ pub struct SeedRequest {
     /// Give the `bulk` user its 2,600 files (once per process).
     #[serde(default)]
     pub bulk: bool,
+    /// Forget the persona's saved Help tour progress so its tours play again.
+    #[serde(default)]
+    pub help_tour: bool,
 }
 
 fn default_auth() -> String {
@@ -267,6 +270,19 @@ pub async fn seed_data(
             log::error!("storage seed failed: {e}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
+    }
+
+    if body.help_tour {
+        if let Some(user_id) = kind.session_user_id() {
+            let bare = user_id.strip_prefix("user:").unwrap_or(user_id);
+            let cleared = crate::e2e_valence::wipe_help_tour_visits(bare)
+                .await
+                .map_err(|e| {
+                    log::error!("wipe help tour visits failed: {e:#}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+            log::info!("e2e seed: cleared {cleared} help tour visits");
+        }
     }
 
     if body.bulk {

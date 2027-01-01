@@ -199,7 +199,7 @@ pub fn MyFilesPage() -> impl IntoView {
 #[component]
 pub fn StorageSummaryLine(view: StorageView) -> impl IntoView {
     view! {
-        <div data-testid="my-files-storage-summary">
+        <div id="my-files-storage-summary" data-testid="my-files-storage-summary">
             <Flex gap=SpacingSize::Size120.flex_gap()>
                 <Body1>{storage_summary(&view)}</Body1>
                 <Link href="/meson/storage">"See storage"</Link>

@@ -573,3 +573,33 @@ pub fn e2e_system_valence() -> Valence {
         .build()
         .expect("system valence")
 }
+
+/// Hard-delete `user_id`'s saved Help tour visits, so a tour scenario sees a first visit.
+/// Tour progress is stored on the server; without this, a tour finished in one run would stay
+/// hidden for the same persona in the next run on this server.
+///
+/// # Errors
+///
+/// Fails when the visit list or a row delete fails.
+pub async fn wipe_help_tour_visits(user_id: &str) -> anyhow::Result<usize> {
+    use uf_product::generated::HelpTourStepVisit;
+    use valence::RecordPredicate;
+
+    const TABLE: &str = "help_tour_step_visit";
+    let system = e2e_system_valence();
+    let owner = system.with_actor(Actor::User {
+        user_id: user_id.to_string(),
+    });
+    let rows = HelpTourStepVisit::query(&owner, valence::use_!(r"**Test:** Fixture **Help Tour Step Visit** list for `seed` so the suite can reset tour progress between scenarios. CI and developers running the suite only."))
+        .where_user(RecordPredicate::Equals(RecordId::new("user", user_id)))
+        .limit(500)
+        .await?;
+    let backend = system.backend_for_table(TABLE)?;
+    let mut deleted = 0;
+    for id in rows.iter().filter_map(|row| row.id()).map(RecordId::id) {
+        valence::delete_record(backend.as_ref(), TABLE, id, valence::use_!(r"**Test:** Fixture help tour visit hard-delete for `seed` so the suite can reset tour progress between runs. CI and developers running the suite only.")).await?;
+        valence::read_cache::invalidate(TABLE, id);
+        deleted += 1;
+    }
+    Ok(deleted)
+}

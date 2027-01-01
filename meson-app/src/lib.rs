@@ -12,6 +12,9 @@
 //! - **Storage page** — `/meson/storage` shows the member's storage use and
 //!   estimated cost, and for `StorageAdmin` holders everyone's use and the
 //!   cost settings. See [`pages::storage`].
+//! - **Help tours** — [`mod@help_steps`] holds the spotlight steps for My Files,
+//!   a file's page and Storage. [`MesonRoutes`] links them; call
+//!   [`ensure_help_steps_linked`] when a host copies the route tree instead.
 //! - **Storage data** — The daily `meson_storage_daily` Spectra snapshot, the
 //!   site cost settings and the server fns the Storage page calls. See
 //!   [`storage`] for the row contract the daily Chronon jobs write against.
@@ -102,6 +105,7 @@ pub mod components;
 pub mod format;
 #[cfg(feature = "ssr")]
 pub mod generated;
+pub mod help_steps;
 mod layout;
 mod lazy_routes;
 pub mod pages;
@@ -113,6 +117,7 @@ pub mod storage;
 #[cfg(feature = "ssr")]
 pub mod zips;
 
+pub use help_steps::ensure_help_steps_linked;
 pub use layout::MesonLayout;
 pub use pages::{FileDetailPage, MyFilesPage, PreviewPane, StoragePage, StorageSummaryLine};
 
@@ -135,6 +140,7 @@ uf_app! {
 #[orbital_macros::orbital_routes_extract]
 #[component(transparent)]
 pub fn MesonRoutes() -> impl leptos_router::MatchNestedRoutes + Clone {
+    help_steps::ensure_help_steps_linked();
     view! {
         <ParentRoute path=path!("meson") view=MesonLayoutRouteView>
             <Route path=path!("") view={Lazy::<MyFilesIndexRoute>::new()} />
