@@ -32,6 +32,8 @@ pub use preview::{get_my_file_preview, FilePreviewPayload, PreviewMode, PREVIEW_
 pub use storage::{get_my_storage, get_site_storage, get_storage_settings, save_storage_settings};
 
 #[cfg(feature = "ssr")]
+pub(crate) use actions::zip_file_name;
+#[cfg(feature = "ssr")]
 pub use helpers::MesonAppError;
 #[cfg(feature = "ssr")]
 pub use list_service::{

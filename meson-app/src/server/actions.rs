@@ -215,7 +215,8 @@ pub async fn download_my_files(ids: Vec<String>) -> Result<ZipResponse, ServerFn
         let ctx = higgs::Higgs::from_request().await?;
         let v = session_valence_from_ctx(&ctx).map_err(MesonAppError::into_server_fn)?;
         let user_rid = session_user_record_id(&ctx).map_err(MesonAppError::into_server_fn)?;
-        ssr::zip_files_for_user(&v, &user_rid, &ids, chrono::Utc::now().date_naive())
+        let limits = ssr::inline_limits(host_zip_limits());
+        ssr::zip_files_for_user(&v, &user_rid, &ids, limits, chrono::Utc::now().date_naive())
             .await
             .map_err(MesonAppError::into_server_fn)
     }
@@ -233,10 +234,7 @@ pub async fn download_my_files(ids: Vec<String>) -> Result<ZipResponse, ServerFn
 pub async fn get_zip_limits() -> Result<ZipLimits, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        Ok(ssr::zip_limits_from(
-            std::env::var("MESON_APP_ZIP_BACKGROUND_FILES").ok(),
-            std::env::var("MESON_APP_ZIP_BACKGROUND_BYTES").ok(),
-        ))
+        Ok(host_zip_limits())
     }
     #[cfg(not(feature = "ssr"))]
     {
@@ -244,13 +242,26 @@ pub async fn get_zip_limits() -> Result<ZipLimits, ServerFnError> {
     }
 }
 
+/// Meson's zip limits, lowered by the host's `MESON_APP_ZIP_BACKGROUND_*` settings.
+#[cfg(feature = "ssr")]
+fn host_zip_limits() -> ZipLimits {
+    ssr::zip_limits_from(
+        std::env::var("MESON_APP_ZIP_BACKGROUND_FILES").ok(),
+        std::env::var("MESON_APP_ZIP_BACKGROUND_BYTES").ok(),
+    )
+}
+
+#[cfg(feature = "ssr")]
+pub(crate) use ssr::zip_file_name;
+
 #[cfg(feature = "ssr")]
 mod ssr {
     use chrono::NaiveDate;
     use meson::generated::{FileFields, FileFileStatus};
     use meson::{
-        delete_file, delete_files, get_by_id, zip_files, DeleteError, DeleteOutcome, FileBytes,
-        SkipReason, ZipError, ZipOutput, ZipResult, ZIP_INLINE_MAX_BYTES, ZIP_INLINE_MAX_FILES,
+        delete_file, delete_files, get_by_id, zip_files_within, DeleteError, DeleteOutcome,
+        FileBytes, SkipReason, ZipError, ZipInlineLimits, ZipOutput, ZipResult,
+        ZIP_INLINE_MAX_BYTES, ZIP_INLINE_MAX_FILES,
     };
     use valence::{RecordId, Valence};
 
@@ -350,8 +361,17 @@ mod ssr {
         }
     }
 
+    /// The dialog's limits as Meson's inline limits, so a selection the dialog
+    /// offered to build in the background is queued.
+    pub(super) fn inline_limits(limits: ZipLimits) -> ZipInlineLimits {
+        ZipInlineLimits {
+            max_files: usize::try_from(limits.max_files).unwrap_or(usize::MAX),
+            max_bytes: limits.max_bytes,
+        }
+    }
+
     /// `my-files-2026-11-24.zip`.
-    pub(super) fn zip_file_name(today: NaiveDate) -> String {
+    pub(crate) fn zip_file_name(today: NaiveDate) -> String {
         format!("my-files-{}.zip", today.format("%Y-%m-%d"))
     }
 
@@ -411,6 +431,7 @@ mod ssr {
         v: &Valence,
         owner: &RecordId,
         ids: &[String],
+        limits: ZipInlineLimits,
         today: NaiveDate,
     ) -> Result<ZipResponse, MesonAppError> {
         check_zip_request(ids)?;
@@ -420,12 +441,14 @@ mod ssr {
             .partition(|(_, rid)| rid.is_some());
         let parsed: Vec<RecordId> = parsed.into_iter().filter_map(|(_, rid)| rid).collect();
         let unparsed = unparsed.into_iter().map(|(id, _)| id.clone()).collect();
-        let result = zip_files(v, owner, &parsed).await.map_err(|e| match e {
-            ZipError::BosonNotConfigured | ZipError::Enqueue(_) => {
-                MesonAppError::io_source("background zip unavailable", e)
-            }
-            other => MesonAppError::io_source("zip failed", other),
-        })?;
+        let result = zip_files_within(v, owner, &parsed, limits)
+            .await
+            .map_err(|e| match e {
+                ZipError::BosonNotConfigured | ZipError::Enqueue(_) => {
+                    MesonAppError::io_source("background zip unavailable", e)
+                }
+                other => MesonAppError::io_source("zip failed", other),
+            })?;
         Ok(zip_response(result, unparsed, today))
     }
 
@@ -479,8 +502,8 @@ mod tests {
     use valence::RecordId;
 
     use super::ssr::{
-        bulk_outcome, check_zip_request, delete_result, download_refusal, zip_file_name,
-        zip_limits_from, zip_response,
+        bulk_outcome, check_zip_request, delete_result, download_refusal, inline_limits,
+        zip_file_name, zip_limits_from, zip_response,
     };
     use super::{BulkDeleteOutcome, DeleteResult, SkipWhy, ZipLimits, ZipOutcome};
 
@@ -536,6 +559,18 @@ mod tests {
                 "boom".into()
             )))),
             BulkDeleteOutcome::Failed
+        );
+    }
+
+    #[test]
+    fn dialog_limits_become_mesons_inline_limits() {
+        let lab = zip_limits_from(Some("20".into()), Some("5000".into()));
+        let inline = inline_limits(lab);
+        assert_eq!(inline.max_files, 20);
+        assert_eq!(inline.max_bytes, 5000);
+        assert_eq!(
+            inline_limits(zip_limits_from(None, None)),
+            meson::ZipInlineLimits::default()
         );
     }
 

@@ -28,6 +28,33 @@ async function openList(page: Page, query = "") {
   await expect(page.getByTestId("meson-files-table")).toHaveAttribute("data-loading", "false");
 }
 
+type LabNotification = { kind: string; title: string; message: string; url: string | null };
+
+/** The session user's notifications, newest first (lab-only probe). */
+async function notifications(page: Page): Promise<LabNotification[]> {
+  const res = await page.request.get("/api/test/notifications");
+  expect(res.ok()).toBeTruthy();
+  return res.json() as Promise<LabNotification[]>;
+}
+
+/** As `bulk`, build a 21-file zip in the background and return its notification. */
+async function buildBackgroundZip(page: Page): Promise<LabNotification> {
+  await seedAuth(page, "bulk");
+  const before = (await notifications(page)).length;
+  await openList(page);
+  const boxes = page.getByTestId("meson-files-table").locator("tbody input[type=checkbox]");
+  await boxes.nth(0).click({ force: true });
+  await boxes.nth(20).click({ force: true, modifiers: ["Shift"] });
+  await expect(page.getByTestId("meson-selection-count")).toHaveText("21 selected");
+  await page.getByTestId("meson-bulk-download").click();
+  await page.getByTestId("meson-zip-build").click();
+  await expect(page.getByTestId("meson-zip-queued")).toContainText("Building your zip");
+
+  // Boson builds the zip in this process; Meson's meson.zip.ready becomes the notification.
+  await expect.poll(async () => (await notifications(page)).length, { timeout: 30_000 }).toBe(before + 1);
+  return (await notifications(page))[0];
+}
+
 test.describe("pw-meson-my-files-bulk", () => {
   // The first test of a server seeds 2,600 rows.
   test.describe.configure({ timeout: 180_000 });
@@ -109,6 +136,44 @@ test.describe("pw-meson-my-files-bulk", () => {
     await page.getByTestId("meson-zip-close").click();
     await expect(page.getByTestId("meson-download-dialog")).toBeHidden();
     await expect(page.getByTestId("meson-selection-count")).toHaveText("21 selected");
+  });
+
+  test("pw-meson-my-files-bulk-background-zip-notify-happy", async ({ page }) => {
+    const ready = await buildBackgroundZip(page);
+    expect(ready.kind).toBe("meson.zip_ready");
+    expect(ready.title).toBe("Your zip is ready");
+    expect(ready.message).toBe("21 files in one zip. The link works for 24 hours.");
+    expect(ready.url).toMatch(/^\/meson\/zips\/[0-9a-f-]+$/);
+
+    // The notification's link downloads the zip.
+    const res = await page.request.get(ready.url!);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toBe("application/zip");
+    expect(res.headers()["content-disposition"]).toMatch(
+      /^attachment; filename="my-files-\d{4}-\d{2}-\d{2}\.zip"$/,
+    );
+    const body = await res.body();
+    expect(body.subarray(0, 2).toString()).toBe("PK");
+  });
+
+  test("pw-meson-my-files-bulk-zip-link-other-user-sad", async ({ page }) => {
+    const ready = await buildBackgroundZip(page);
+    const url = ready.url!;
+
+    // Someone else gets the same answer as for a zip that doesn't exist.
+    await seedAuth(page, "peer");
+    const theirs = await page.request.get(url);
+    expect(theirs.status()).toBe(404);
+    const missing = await page.request.get("/meson/zips/00000000-0000-0000-0000-000000000000");
+    expect(missing.status()).toBe(404);
+
+    // Signed out, the link asks for a sign-in.
+    await seedAuth(page, "anonymous");
+    expect((await page.request.get(url)).status()).toBe(401);
+
+    // The owner still gets it.
+    await seedAuth(page, "bulk");
+    expect((await page.request.get(url)).status()).toBe(200);
   });
 
   test("pw-meson-my-files-bulk-delete-refused-sad", async ({ page }) => {

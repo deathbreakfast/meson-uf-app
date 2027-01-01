@@ -78,6 +78,11 @@ async fn serve() -> anyhow::Result<()> {
             "/api/files/{id}",
             get(meson_uf_app_e2e::file_route::get_file),
         )
+        .route(
+            "/api/test/notifications",
+            get(meson_uf_app_e2e::notifications_route::list_notifications),
+        )
+        .merge(meson_app::zips::meson_zip_routes())
         .nest_service("/pkg", ServeDir::new(pkg_dir))
         .nest_service("/fonts", ServeDir::new(fonts_dir))
         .leptos_routes_with_context(&app_state, routes, route_context.clone(), move || {
@@ -91,6 +96,7 @@ async fn serve() -> anyhow::Result<()> {
     let app = ws_router::<AppState, E2ePhotonAuth>(app)
         .layer(from_fn(inject_e2e_session_snapshot))
         .layer(Extension(db_router))
+        .layer(Extension(higgs_config))
         .layer(session_layer)
         .with_state(app_state);
 

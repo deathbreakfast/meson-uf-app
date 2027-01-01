@@ -17,6 +17,8 @@ pub fn build_photon() -> Result<Arc<Photon>> {
         }
     }
     let photon = Photon::builder().auto_registry().build()?;
+    // Runs `#[photon::subscribe]` handlers, such as meson-app's zip-ready notifier.
+    photon.start_executor(Arc::new(photon::JsonIdentityFactory))?;
     configure(photon.clone());
     Ok(Arc::new(photon))
 }

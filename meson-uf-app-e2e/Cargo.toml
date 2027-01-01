@@ -44,6 +44,10 @@ uf-integrations = { workspace = true, default-features = false }
 uf-product = { workspace = true, default-features = false }
 valence = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
+boson-runtime = { workspace = true, optional = true }
+boson-backend-mem = { workspace = true, optional = true }
+boson-valence-identity = { workspace = true, optional = true }
+uf-notifications-core = { workspace = true, optional = true }
 
 [features]
 default = []
@@ -81,6 +85,11 @@ ssr = [
     "dep:valence",
     "dep:meson",
     "meson/photon",
+    "meson/scan-boson",
+    "dep:boson-runtime",
+    "dep:boson-backend-mem",
+    "dep:boson-valence-identity",
+    "dep:uf-notifications-core",
     "dep:photon",
     "photon/runtime",
     "dep:photon-axum",

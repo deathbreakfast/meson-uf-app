@@ -385,6 +385,8 @@ pub async fn init_e2e_valence() {
     let router = Arc::new(router);
     let default_key = router_key(meson::embedded_surreal::DEFAULT_LOGICAL_NAME, MEM_ENGINE_ID);
 
+    crate::boson_boot::wire_boson(Arc::clone(&router), &default_key);
+
     let system = Valence::builder()
         .database_router(Arc::clone(&router))
         .default_backend_key(default_key.clone())
@@ -397,6 +399,7 @@ pub async fn init_e2e_valence() {
         .sync_typed_tables_from_registry()
         .await
         .expect("sync_typed_tables_from_registry");
+    meson_app::zips::register_zip_notifier(system.clone());
 
     let owner_image_file_id = seed_file(
         &system,

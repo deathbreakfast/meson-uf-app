@@ -57,6 +57,12 @@ async-trait = { workspace = true, optional = true }
 photon-leptos = { workspace = true, default-features = false, optional = true }
 axum = { workspace = true, optional = true, features = ["ws"] }
 spectra = { workspace = true, optional = true }
+photon = { workspace = true, optional = true, features = ["runtime"] }
+photon-core = { workspace = true, optional = true }
+uf-notifications-core = { workspace = true, optional = true }
+inventory = { workspace = true, optional = true }
+higgs-host = { workspace = true, optional = true }
+higgs-identity = { workspace = true, optional = true }
 
 [features]
 default = []
@@ -84,6 +90,14 @@ ssr = [
     "gauge/ssr",
     "gauge/db-sqlite",
     "dep:meson",
+    "meson/photon",
+    "dep:photon",
+    "dep:photon-core",
+    "dep:uf-notifications-core",
+    "dep:inventory",
+    "dep:higgs-host",
+    "higgs-host/ssr",
+    "dep:higgs-identity",
     "higgs/ssr",
     "uf-product/ssr",
     "uf-integrations/ssr",
