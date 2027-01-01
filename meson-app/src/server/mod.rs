@@ -17,7 +17,7 @@ mod storage_service;
 pub use actions::{
     delete_my_file, delete_my_files, download_my_file, download_my_files, get_zip_limits,
     BulkDeleteOutcome, BulkDeleteResult, DeleteResult, DownloadPayload, SkipWhy, SkippedFile,
-    ZipLimits, ZipOutcome, ZipResponse, DELETE_BATCH_MAX,
+    ZipLimits, ZipOutcome, ZipResponse, DELETE_BATCH_MAX, ZIP_REQUEST_MAX,
 };
 pub use get::{file_storage, get_my_file, FileStorage, MyFileDetail};
 pub use groups::{group_my_files, month_days, month_label, FileGroup, GroupBy, MyFileGroups};

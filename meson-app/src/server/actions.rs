@@ -42,6 +42,10 @@ pub struct DownloadPayload {
 /// smaller batches so it can show progress.
 pub const DELETE_BATCH_MAX: usize = 100;
 
+/// Most files one [`download_my_files`] call takes. Every id is looked up
+/// before Meson decides how to zip, so a longer list is refused.
+pub const ZIP_REQUEST_MAX: usize = 5_000;
+
 /// What happened to one file of a [`delete_my_files`] call.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum BulkDeleteOutcome {
@@ -252,7 +256,7 @@ mod ssr {
 
     use super::{
         BulkDeleteOutcome, BulkDeleteResult, DeleteResult, DownloadPayload, SkipWhy, SkippedFile,
-        ZipLimits, ZipOutcome, ZipResponse, DELETE_BATCH_MAX,
+        ZipLimits, ZipOutcome, ZipResponse, DELETE_BATCH_MAX, ZIP_REQUEST_MAX,
     };
     use crate::server::helpers::{not_found_error, MesonAppError};
 
@@ -393,12 +397,23 @@ mod ssr {
         ZipResponse { outcome, skipped }
     }
 
+    /// Refuse a zip request with more than [`ZIP_REQUEST_MAX`] ids.
+    pub(super) fn check_zip_request(ids: &[String]) -> Result<(), MesonAppError> {
+        if ids.len() > ZIP_REQUEST_MAX {
+            return Err(MesonAppError::invalid(format!(
+                "Download at most {ZIP_REQUEST_MAX} files at a time"
+            )));
+        }
+        Ok(())
+    }
+
     pub(super) async fn zip_files_for_user(
         v: &Valence,
         owner: &RecordId,
         ids: &[String],
         today: NaiveDate,
     ) -> Result<ZipResponse, MesonAppError> {
+        check_zip_request(ids)?;
         let (parsed, unparsed): (Vec<_>, Vec<_>) = ids
             .iter()
             .map(|id| (id, RecordId::parse(id)))
@@ -464,7 +479,8 @@ mod tests {
     use valence::RecordId;
 
     use super::ssr::{
-        bulk_outcome, delete_result, download_refusal, zip_file_name, zip_limits_from, zip_response,
+        bulk_outcome, check_zip_request, delete_result, download_refusal, zip_file_name,
+        zip_limits_from, zip_response,
     };
     use super::{BulkDeleteOutcome, DeleteResult, SkipWhy, ZipLimits, ZipOutcome};
 
@@ -595,5 +611,18 @@ mod tests {
                 task_id: "t-1".into()
             }
         );
+    }
+
+    #[test]
+    fn zip_requests_have_a_ceiling() {
+        let at_limit: Vec<String> = (0..super::ZIP_REQUEST_MAX)
+            .map(|i| format!("t:{i}"))
+            .collect();
+        assert!(check_zip_request(&at_limit).is_ok());
+        let over: Vec<String> = (0..=super::ZIP_REQUEST_MAX)
+            .map(|i| format!("t:{i}"))
+            .collect();
+        let err = check_zip_request(&over).expect_err("too many");
+        assert!(err.to_string().starts_with("invalid:"), "{err}");
     }
 }
