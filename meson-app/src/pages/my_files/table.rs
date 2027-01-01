@@ -5,7 +5,8 @@
 //! Photon refresh fetches the page in the background and swaps the rows in, so
 //! filtering, sorting, paging and selecting never drop the page into a
 //! fallback. The rows already come in the server's order, so every column
-//! compares as equal and the table keeps that order.
+//! compares as equal and the table keeps that order. Checked rows feed the
+//! page's selection, which outlives the page they were checked on.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -24,7 +25,9 @@ use uf_product::primitives::{
     PagingMode, SortDirection, SortRule, Timestamp,
 };
 
+use super::bulk::{merge_page, page_selection, SelectedFile, Selection, SelectionBar};
 use super::filters::FilterBar;
+use super::grouped::GroupBySelect;
 use super::row_menu::{RowFile, RowMenu};
 use super::search::FileSearch;
 use super::state::ListState;
@@ -193,8 +196,15 @@ pub fn FilesTable(
     on_delete: Callback<DeleteTarget>,
     /// Set when a download from a row menu failed.
     download_failed: RwSignal<bool>,
+    /// Checked files across pages.
+    selection: RwSignal<Selection>,
+    /// Open the Download dialog for the selection.
+    on_download: Callback<()>,
+    /// Open the Delete dialog for the selection.
+    on_bulk_delete: Callback<()>,
 ) -> impl IntoView {
     let items = RwSignal::new(Vec::<DataTableRowModel>::new());
+    let page_files = RwSignal::new(Vec::<SelectedFile>::new());
     let loading = RwSignal::new(true);
     let total = RwSignal::new(None::<u64>);
     let apps = RwSignal::new(Vec::<AppLabel>::new());
@@ -230,12 +240,14 @@ pub fn FilesTable(
                             c.insert((fingerprint, page_index + 1), next);
                         });
                     }
+                    page_files.set(page.rows.iter().map(SelectedFile::from).collect());
                     items.set(page.rows.iter().map(row_model).collect());
                     total.set(Some(page.total));
                     apps.set(page.filtered_apps);
                     error.set(None);
                 }
                 Err(e) => {
+                    page_files.set(Vec::new());
                     items.set(Vec::new());
                     total.set(None);
                     error.set(Some(e));
@@ -252,6 +264,14 @@ pub fn FilesTable(
             set_state.run(next);
         }
     });
+
+    // The table holds only this page's checks; the page holds the rest.
+    let checked =
+        Signal::derive(move || Some(selection.with(|s| page_files.with(|p| page_selection(s, p)))));
+    let on_selection_change = Callback::new(move |ids: std::collections::HashSet<String>| {
+        page_files.with_untracked(|p| selection.update(|s| merge_page(s, p, &ids)));
+    });
+    let any_selected = move || selection.with(|s| !s.is_empty());
 
     let list_view = ListViewConfig {
         actions_field: Some("more".to_string()),
@@ -284,6 +304,7 @@ pub fn FilesTable(
                 sortable=true
                 sort=Signal::derive(move || Some(sort_model(&state.get())))
                 selection_mode=DataTableSelectionMode::Multiselect
+                selection=checked
                 features=DataTableFeatures::LIST_VIEW
                 list_view=list_view
                 loading=loading
@@ -296,14 +317,23 @@ pub fn FilesTable(
                 }
                 data_table_events=DataTableEvents {
                     on_sort_change: Some(on_sort_change),
+                    on_selection_change: Some(on_selection_change),
                     ..Default::default()
                 }
             >
                 <DataTableToolbarSlot slot>
-                    <Flex align=FlexAlign::Center wrap=FlexWrap::Wrap gap=SpacingSize::Size120.flex_gap()>
-                        <FileSearch state=state set_state=set_state />
-                        <FilterBar state=state set_state=set_state apps=apps />
-                    </Flex>
+                    <Show
+                        when=any_selected
+                        fallback=move || view! {
+                            <Flex align=FlexAlign::Center wrap=FlexWrap::Wrap gap=SpacingSize::Size120.flex_gap()>
+                                <FileSearch state=state set_state=set_state />
+                                <FilterBar state=state set_state=set_state apps=apps />
+                                <GroupBySelect state=state set_state=set_state />
+                            </Flex>
+                        }
+                    >
+                        <SelectionBar selection=selection on_download=on_download on_delete=on_bulk_delete />
+                    </Show>
                 </DataTableToolbarSlot>
                 <DataTableEmptyView slot>
                     <EmptyList state=state set_state=set_state error=error />
@@ -319,7 +349,7 @@ pub fn FilesTable(
 /// "No files yet" for an empty account, "No files match …" for a search or
 /// filters that matched nothing.
 #[component]
-fn EmptyList(
+pub(super) fn EmptyList(
     state: Memo<ListState>,
     set_state: Callback<ListState>,
     error: RwSignal<Option<ServerFnError>>,

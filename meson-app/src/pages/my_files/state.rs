@@ -1,12 +1,14 @@
 //! The list's search, filters, sort and page, kept in the URL query so a
 //! filtered list can be linked: `/meson?q=receipt&app=e2e_meson_file&type=image,pdf
-//! &size=10mb&from=2026-10-01&to=2026-10-31&scan=clean&sort=size&dir=desc&page=2`.
+//! &size=10mb&from=2026-10-01&to=2026-10-31&scan=clean&sort=size&dir=desc&page=2`, plus
+//! `group=app` or `group=month` for the grouped view.
 
 use chrono::NaiveDate;
 use leptos_router::params::ParamsMap;
 
 use crate::server::{
-    FileKind, MyFilesFilters, MyFilesQuery, MyFilesSort, ScanState, SizeBucket, MY_FILES_PAGE_SIZE,
+    FileKind, GroupBy, MyFilesFilters, MyFilesQuery, MyFilesSort, ScanState, SizeBucket,
+    MY_FILES_PAGE_SIZE,
 };
 
 /// Everything about the list a link carries.
@@ -20,6 +22,8 @@ pub struct ListState {
     pub desc: bool,
     /// 0-based page.
     pub page: u32,
+    /// Grouped by app or month instead of the paged table.
+    pub group: Option<GroupBy>,
 }
 
 impl Default for ListState {
@@ -29,6 +33,7 @@ impl Default for ListState {
             sort: MyFilesSort::Uploaded,
             desc: default_desc(MyFilesSort::Uploaded),
             page: 0,
+            group: None,
         }
     }
 }
@@ -92,6 +97,9 @@ impl ListState {
             sort,
             desc,
             page,
+            group: params
+                .get("group")
+                .and_then(|g| GroupBy::from_slug(g.trim())),
         }
     }
 
@@ -140,6 +148,9 @@ impl ListState {
         if self.page > 0 {
             parts.push(format!("page={}", self.page + 1));
         }
+        if let Some(group) = self.group {
+            parts.push(format!("group={}", group.slug()));
+        }
         if parts.is_empty() {
             String::new()
         } else {
@@ -182,6 +193,16 @@ impl ListState {
         Self {
             sort,
             desc,
+            page: 0,
+            ..self.clone()
+        }
+    }
+
+    /// Same search, filters and sort, grouped another way (or not), on page 1.
+    #[must_use]
+    pub fn with_group(&self, group: Option<GroupBy>) -> Self {
+        Self {
+            group,
             page: 0,
             ..self.clone()
         }
@@ -235,12 +256,14 @@ mod tests {
             sort: MyFilesSort::Size,
             desc: false,
             page: 3,
+            group: Some(GroupBy::Month),
         };
         let qs = s.query_string();
         assert!(qs.contains("q=tax%20%26%20receipts"), "{qs}");
         assert!(qs.contains("type=image,pdf"), "{qs}");
         assert!(qs.contains("dir=asc"), "{qs}");
         assert!(qs.contains("page=4"), "{qs}");
+        assert!(qs.contains("group=month"), "{qs}");
 
         // The router hands values back decoded.
         let decoded = params(&[
@@ -254,6 +277,7 @@ mod tests {
             ("sort", "size"),
             ("dir", "asc"),
             ("page", "4"),
+            ("group", "month"),
         ]);
         assert_eq!(ListState::from_params(&decoded), s);
     }
@@ -267,7 +291,9 @@ mod tests {
             ("type", "image,hologram"),
             ("size", "huge"),
             ("from", "yesterday"),
+            ("group", "colour"),
         ]));
+        assert_eq!(s.group, None);
         assert_eq!(s.sort, MyFilesSort::Uploaded);
         assert!(s.desc);
         assert_eq!(s.page, 0);
@@ -282,6 +308,8 @@ mod tests {
         assert_eq!(s.page, 5);
         assert_eq!(s.with_sort(MyFilesSort::Name, false).page, 0);
         assert_eq!(s.with_filters(MyFilesFilters::default()).page, 0);
+        let grouped = s.with_group(Some(GroupBy::App));
+        assert_eq!((grouped.page, grouped.group), (0, Some(GroupBy::App)));
         let q = s.query();
         assert_eq!(q.page, 5);
         assert_eq!(q.limit(), MY_FILES_PAGE_SIZE);
