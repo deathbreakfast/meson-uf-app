@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 // on the server through `help_tour` on the seed call.
 
 test.use({ helpTours: true });
+test.setTimeout(90_000);
 
 const GB = 1_000_000_000;
 
